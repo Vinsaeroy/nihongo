@@ -57,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -67,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.curriculum.ExamBank
+import com.example.data.curriculum.ExamEvaluation
 import com.example.data.model.ExamAttempt
 import com.example.data.model.ExamBlueprint
 import com.example.ui.components.EmptyDojoCard
@@ -74,11 +74,11 @@ import com.example.ui.components.LevelBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SketchCard
 import com.example.ui.components.SketchDivider
+import com.example.ui.theme.KintsugiGold
 import com.example.ui.theme.MatchaGreen
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ToriiVermilion
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 private sealed interface ExamScreenMode {
     data object Hub : ExamScreenMode
@@ -86,9 +86,7 @@ private sealed interface ExamScreenMode {
     data class Result(
         val blueprint: ExamBlueprint,
         val answers: Map<Int, Int>,
-        val score: Int,
-        val correctCount: Int,
-        val passed: Boolean,
+        val evaluation: ExamEvaluation,
         val durationSeconds: Int
     ) : ExamScreenMode
 }
@@ -126,31 +124,22 @@ fun ExamScreen(
             },
             onSubmit = { answers, elapsedSeconds ->
                 onStopAudio()
-                val total = current.blueprint.questions.size
-                val correct = current.blueprint.questions.indices.count { idx ->
-                    answers[idx] == current.blueprint.questions[idx].correctIndex
-                }
-                val scaledScore = ((correct.toDouble() / total.coerceAtLeast(1)) * current.blueprint.maxScore)
-                    .roundToInt()
-                    .coerceIn(0, current.blueprint.maxScore)
-                val passed = scaledScore >= current.blueprint.passingScore
+                val evaluation = ExamBank.evaluateAttempt(current.blueprint, answers)
 
                 onSaveExamAttempt(
                     current.blueprint.examType,
                     current.blueprint.title,
-                    scaledScore,
-                    current.blueprint.maxScore,
-                    correct,
-                    total,
-                    passed,
+                    evaluation.totalScore,
+                    evaluation.maxScore,
+                    evaluation.correctCount,
+                    evaluation.totalQuestions,
+                    evaluation.passed,
                     elapsedSeconds
                 )
                 mode = ExamScreenMode.Result(
                     blueprint = current.blueprint,
                     answers = answers,
-                    score = scaledScore,
-                    correctCount = correct,
-                    passed = passed,
+                    evaluation = evaluation,
                     durationSeconds = elapsedSeconds
                 )
             }
@@ -195,47 +184,37 @@ private fun ExamHubContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Graphite Sketchbook Exam Arena Header
+        // Full-Width Graphite Sketchbook Exam Arena Header
         item {
-            val surfaceColor = MaterialTheme.colorScheme.surface
             SketchCard(
                 cornerRadius = 16.dp,
                 shadowOffset = 4.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_sketch_arena_banner_1796442550333),
-                        contentDescription = "Sketsa meja belajar simulasi ujian",
+                        painter = painterResource(id = R.drawable.img_sketch_desk_full_1796450686881),
+                        contentDescription = "Sketsa meja belajar simulasi ujian Jepang",
                         contentScale = ContentScale.Crop,
-                        alpha = 0.42f,
-                        modifier = Modifier.matchParentSize()
-                    )
-                    Box(
                         modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    0.0f to surfaceColor,
-                                    0.58f to surfaceColor.copy(alpha = 0.90f),
-                                    1.0f to surfaceColor.copy(alpha = 0.14f)
-                                )
-                            )
+                            .fillMaxWidth()
+                            .height(116.dp)
                     )
+                    SketchDivider()
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth(0.80f)
+                            .fillMaxWidth()
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        LevelBadge(text = "SIMULASI CBT")
+                        LevelBadge(text = "KISI-KISI RESMI TERBARU")
                         Text(
                             text = "Ruang Simulasi Ujian",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Latihan berbatas waktu untuk JFT-Basic A2, SSW Tokutei Ginou & JLPT N5–N1 lengkap dengan audio Choukai.",
+                            text = "Simulasi sesuai format resmi JFT-Basic A2 (4 sesi CBT), SSW Tokutei Ginou & JLPT N5–N1 terbaru lengkap dengan penilaian per seksi dan CEFR.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -295,13 +274,28 @@ private fun ExamHubContent(
                             )
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(text = exam.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
                             text = exam.description,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (exam.officialBlueprintNote.isNotBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = exam.officialBlueprintNote,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
                     }
                     SketchDivider()
                     Row(
@@ -412,6 +406,7 @@ private fun ExamRunnerContent(
     var remainingSec by remember(blueprint.examType) { mutableIntStateOf(totalDurationSec) }
     var currentIndex by remember(blueprint.examType) { mutableIntStateOf(0) }
     val selectedAnswers = remember(blueprint.examType) { mutableStateMapOf<Int, Int>() }
+    val audioPlayCounts = remember(blueprint.examType) { mutableStateMapOf<Int, Int>() }
     var showTranscript by remember(currentIndex) { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
 
@@ -546,7 +541,23 @@ private fun ExamRunnerContent(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        LevelBadge(text = question.section)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LevelBadge(text = question.section)
+                            if (question.subTypeLabel.isNotBlank()) {
+                                Text(
+                                    text = question.subTypeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 8.dp)
+                                )
+                            }
+                        }
                         Text(
                             text = question.promptId,
                             style = MaterialTheme.typography.bodyMedium,
@@ -567,6 +578,9 @@ private fun ExamRunnerContent(
                         }
 
                         if (!question.audioScriptJp.isNullOrBlank()) {
+                            val playCount = audioPlayCounts[currentIndex] ?: 0
+                            val officialLimit = blueprint.officialAudioPlayLimit
+                            val exceededOfficialLimit = officialLimit != null && playCount > officialLimit
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                 shape = RoundedCornerShape(12.dp),
@@ -574,14 +588,30 @@ private fun ExamRunnerContent(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = "Audio Choukai (TTS Jepang)",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Audio Choukai (TTS Jepang)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (officialLimit != null) {
+                                            Text(
+                                                text = "Diputar $playCount/${officialLimit}x resmi",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                                                color = if (exceededOfficialLimit) KintsugiGold else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(
-                                            onClick = { onSpeakJapanese(question.audioScriptJp, false) },
+                                            onClick = {
+                                                audioPlayCounts[currentIndex] = playCount + 1
+                                                onSpeakJapanese(question.audioScriptJp, false)
+                                            },
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier
                                                 .height(42.dp)
@@ -589,10 +619,13 @@ private fun ExamRunnerContent(
                                         ) {
                                             Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(17.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Putar 1x")
+                                            Text("Putar Normal")
                                         }
                                         OutlinedButton(
-                                            onClick = { onSpeakJapanese(question.audioScriptJp, true) },
+                                            onClick = {
+                                                audioPlayCounts[currentIndex] = playCount + 1
+                                                onSpeakJapanese(question.audioScriptJp, true)
+                                            },
                                             shape = RoundedCornerShape(10.dp),
                                             border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
                                             modifier = Modifier
@@ -603,6 +636,13 @@ private fun ExamRunnerContent(
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text("0.7x")
                                         }
+                                    }
+                                    if (exceededOfficialLimit) {
+                                        Text(
+                                            text = "Catatan kisi-kisi: pada ujian asli audio hanya diputar ${officialLimit}x (tetap bisa diulang di mode latihan ini).",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = KintsugiGold
+                                        )
                                     }
                                     TextButton(
                                         onClick = { showTranscript = !showTranscript },
@@ -734,6 +774,8 @@ private fun ExamResultContent(
 ) {
     BackHandler { onBackToHub() }
 
+    val eval = result.evaluation
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -745,7 +787,7 @@ private fun ExamResultContent(
             SketchCard(
                 cornerRadius = 16.dp,
                 shadowOffset = 4.dp,
-                borderColor = if (result.passed) MatchaGreen else MaterialTheme.colorScheme.outline,
+                borderColor = if (eval.passed) MatchaGreen else MaterialTheme.colorScheme.outline,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -756,12 +798,19 @@ private fun ExamResultContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     LevelBadge(
-                        text = if (result.passed) "合格 • LULUS" else "不合格 • PERLU LATIHAN",
-                        containerColor = if (result.passed) MatchaGreen.copy(alpha = 0.16f) else ToriiVermilion.copy(alpha = 0.16f),
-                        contentColor = if (result.passed) MatchaGreen else ToriiVermilion
+                        text = if (eval.passed) "合格 • LULUS" else "不合格 • PERLU LATIHAN",
+                        containerColor = if (eval.passed) MatchaGreen.copy(alpha = 0.16f) else ToriiVermilion.copy(alpha = 0.16f),
+                        contentColor = if (eval.passed) MatchaGreen else ToriiVermilion
                     )
+                    if (!eval.cefrBadge.isNullOrBlank()) {
+                        LevelBadge(
+                            text = "Referensi Resmi: ${eval.cefrBadge}",
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                     Text(
-                        text = "${result.score} / ${result.blueprint.maxScore}",
+                        text = "${eval.totalScore} / ${eval.maxScore}",
                         style = MaterialTheme.typography.displayLarge.copy(fontFamily = MonoFontFamily),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -771,11 +820,26 @@ private fun ExamResultContent(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Benar ${result.correctCount}/${result.blueprint.questions.size} soal • Syarat >= ${result.blueprint.passingScore} • ${result.durationSeconds / 60}m ${result.durationSeconds % 60}d",
+                        text = "Benar ${eval.correctCount}/${eval.totalQuestions} soal • Syarat >= ${result.blueprint.passingScore} • ${result.durationSeconds / 60}m ${result.durationSeconds % 60}d",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    if (eval.failedBySectionalMinimum) {
+                        Surface(
+                            color = ToriiVermilion.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, ToriiVermilion.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Skor total Anda sudah mencapai batas lulus, namun ada seksi di bawah nilai minimum resmi JLPT (aturan penilaian ganda).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ToriiVermilion,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -799,6 +863,72 @@ private fun ExamResultContent(
                                 .height(46.dp)
                         ) {
                             Text("Ulangi")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (eval.sectionBreakdowns.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Rincian Skor per Seksi",
+                    subtitle = "Sesuai bobot & batas minimum kisi-kisi resmi"
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SketchCard(
+                    cornerRadius = 14.dp,
+                    shadowOffset = 3.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        eval.sectionBreakdowns.forEachIndexed { idx, sec ->
+                            val ratio = (sec.scaledScore.toFloat() / sec.maxScore.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = sec.label,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = if (sec.passingScore > 0) {
+                                                "Benar ${sec.correctCount}/${sec.totalCount} • Min. lulus seksi ${sec.passingScore}/${sec.maxScore}"
+                                            } else {
+                                                "Benar ${sec.correctCount}/${sec.totalCount} soal (Diagnostik sesi CBT)"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "${sec.scaledScore}/${sec.maxScore}",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
+                                        color = if (sec.passedSection) MatchaGreen else ToriiVermilion
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { ratio },
+                                    color = if (sec.passedSection) MatchaGreen else ToriiVermilion,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                )
+                            }
+                            if (idx < eval.sectionBreakdowns.lastIndex) {
+                                SketchDivider()
+                            }
                         }
                     }
                 }
@@ -831,6 +961,13 @@ private fun ExamResultContent(
                             text = if (isRight) "BENAR" else "SALAH",
                             containerColor = if (isRight) MatchaGreen.copy(alpha = 0.16f) else ToriiVermilion.copy(alpha = 0.16f),
                             contentColor = if (isRight) MatchaGreen else ToriiVermilion
+                        )
+                    }
+                    if (q.subTypeLabel.isNotBlank()) {
+                        Text(
+                            text = q.subTypeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(text = q.japanesePrompt, style = MaterialTheme.typography.titleSmall)

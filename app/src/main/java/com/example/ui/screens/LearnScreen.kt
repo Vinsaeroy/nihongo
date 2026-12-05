@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.curriculum.JftSswCurriculum
 import com.example.data.curriculum.JlptCurriculum
 import com.example.data.curriculum.KanaCurriculum
+import com.example.data.curriculum.KotobaBank
 import com.example.data.model.GrammarEntry
 import com.example.data.model.KanaChar
 import com.example.data.model.KanjiEntry
@@ -72,6 +74,7 @@ import com.example.ui.components.SketchDivider
 import com.example.ui.components.StudyActionBar
 import com.example.ui.theme.MatchaGreen
 import com.example.ui.theme.MonoFontFamily
+import com.example.util.JapaneseReadingHelper
 
 @Composable
 fun LearnScreen(
@@ -83,7 +86,7 @@ fun LearnScreen(
     onSpeakJapanese: (String, Boolean) -> Unit,
     onBookmarkItem: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit
 ) {
-    val tabs = listOf("Kana", "JLPT N5–N1", "JFT-Basic", "SSW Kerja")
+    val tabs = listOf("Kana", "Kosakata", "Percakapan", "JLPT N5–N1", "JFT-Basic", "SSW Kerja")
     var searchQuery by remember { mutableStateOf("") }
     val savedJapaneseSet = remember(savedCards) { savedCards.map { it.japanese }.toSet() }
 
@@ -117,7 +120,11 @@ fun LearnScreen(
                 onValueChange = { searchQuery = it },
                 placeholder = {
                     Text(
-                        "Cari kanji, kosakata, bunpou, atau arti...",
+                        when (selectedTabIndex) {
+                            1 -> "Cari kosakata (Jepang, romaji, arti Indonesia)..."
+                            2 -> "Cari percakapan, situasi, romaji, atau arti..."
+                            else -> "Cari kanji, kosakata, bunpou, atau arti..."
+                        },
                         style = MaterialTheme.typography.bodyMedium
                     )
                 },
@@ -150,7 +157,7 @@ fun LearnScreen(
                 onToggleLessonCompleted = onToggleLessonCompleted,
                 onSpeakJapanese = onSpeakJapanese
             )
-            1 -> JlptSection(
+            1 -> KotobaDictionarySection(
                 query = searchQuery,
                 onClearSearch = { searchQuery = "" },
                 completedLessonIds = completedLessonIds,
@@ -159,7 +166,25 @@ fun LearnScreen(
                 onSpeakJapanese = onSpeakJapanese,
                 onBookmarkItem = onBookmarkItem
             )
-            2 -> JftBasicSection(
+            2 -> ConversationSection(
+                query = searchQuery,
+                onClearSearch = { searchQuery = "" },
+                completedLessonIds = completedLessonIds,
+                savedJapaneseSet = savedJapaneseSet,
+                onToggleLessonCompleted = onToggleLessonCompleted,
+                onSpeakJapanese = onSpeakJapanese,
+                onBookmarkItem = onBookmarkItem
+            )
+            3 -> JlptSection(
+                query = searchQuery,
+                onClearSearch = { searchQuery = "" },
+                completedLessonIds = completedLessonIds,
+                savedJapaneseSet = savedJapaneseSet,
+                onToggleLessonCompleted = onToggleLessonCompleted,
+                onSpeakJapanese = onSpeakJapanese,
+                onBookmarkItem = onBookmarkItem
+            )
+            4 -> JftBasicSection(
                 query = searchQuery,
                 onClearSearch = { searchQuery = "" },
                 completedLessonIds = completedLessonIds,
@@ -177,6 +202,235 @@ fun LearnScreen(
                 onSpeakJapanese = onSpeakJapanese,
                 onBookmarkItem = onBookmarkItem
             )
+        }
+    }
+}
+
+@Composable
+private fun KotobaDictionarySection(
+    query: String,
+    onClearSearch: () -> Unit,
+    completedLessonIds: List<String>,
+    savedJapaneseSet: Set<String>,
+    onToggleLessonCompleted: (String) -> Unit,
+    onSpeakJapanese: (String, Boolean) -> Unit,
+    onBookmarkItem: (String, String, String, String, String, String) -> Unit
+) {
+    val levelFilters = listOf("SEMUA", "N5", "N4", "N3", "N2", "N1", "JFT_A2", "SSW")
+    var selectedLevel by remember { mutableStateOf("SEMUA") }
+    val normalizedQuery = query.trim().lowercase()
+
+    val filteredVocab = remember(selectedLevel, normalizedQuery) {
+        KotobaBank.allVocab.filter { v ->
+            val matchLevel = selectedLevel == "SEMUA" || v.level == selectedLevel
+            val matchQuery = normalizedQuery.isEmpty() ||
+                v.japanese.lowercase().contains(normalizedQuery) ||
+                v.reading.lowercase().contains(normalizedQuery) ||
+                v.romaji.lowercase().contains(normalizedQuery) ||
+                v.meaningId.lowercase().contains(normalizedQuery) ||
+                v.exampleSentenceJp.lowercase().contains(normalizedQuery) ||
+                v.exampleSentenceId.lowercase().contains(normalizedQuery)
+            matchLevel && matchQuery
+        }
+    }
+
+    val lessonId = "kotoba_${selectedLevel.lowercase()}"
+    val isDone = lessonId in completedLessonIds
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("kotoba_dictionary_list")
+    ) {
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(levelFilters) { lvl ->
+                    val label = when (lvl) {
+                        "SEMUA" -> "Semua (${KotobaBank.allVocab.size})"
+                        "JFT_A2" -> "JFT A2"
+                        else -> lvl
+                    }
+                    FilterChip(
+                        selected = selectedLevel == lvl,
+                        onClick = { selectedLevel = lvl },
+                        label = { Text(label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selectedLevel == lvl,
+                            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier.testTag("kotoba_filter_${lvl.lowercase()}")
+                    )
+                }
+            }
+        }
+
+        item {
+            SketchCard(
+                cornerRadius = 12.dp,
+                shadowOffset = 2.5.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Kamus Kosakata (${filteredVocab.size} kata)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Dilengkapi furigana, romaji, contoh kalimat & audio TTS Jepang.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = { onToggleLessonCompleted(lessonId) },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.2.dp, if (isDone) MatchaGreen else MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("kotoba_mark_done")
+                    ) {
+                        Icon(
+                            imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = if (isDone) MatchaGreen else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isDone) "Selesai" else "+30 XP",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isDone) MatchaGreen else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+
+        if (filteredVocab.isEmpty()) {
+            item {
+                EmptyDojoCard(
+                    icon = Icons.Outlined.SearchOff,
+                    title = "Kosakata Tidak Ditemukan",
+                    body = "Coba kata kunci lain atau ubah filter level.",
+                    action = {
+                        OutlinedButton(
+                            onClick = onClearSearch,
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline)
+                        ) { Text("Reset Pencarian") }
+                    }
+                )
+            }
+        } else {
+            items(filteredVocab, key = { it.id }) { vocab ->
+                val sentenceRomaji = remember(vocab.exampleSentenceJp) {
+                    JapaneseReadingHelper.readingForJapanese(vocab.exampleSentenceJp)
+                }
+                SketchCard(
+                    cornerRadius = 14.dp,
+                    shadowOffset = 3.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = vocab.japanese,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${vocab.reading}  •  ${vocab.romaji}",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = MonoFontFamily,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            LevelBadge(text = vocab.level)
+                        }
+                        Text(
+                            text = vocab.meaningId,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (vocab.exampleSentenceJp.isNotBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSpeakJapanese(vocab.exampleSentenceJp, false) }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = vocab.exampleSentenceJp,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                                    )
+                                    if (!sentenceRomaji.isNullOrBlank()) {
+                                        Text(
+                                            text = sentenceRomaji,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontFamily = MonoFontFamily,
+                                                fontStyle = FontStyle.Italic
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Text(
+                                        text = vocab.exampleSentenceId,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        StudyActionBar(
+                            japaneseText = vocab.japanese,
+                            isBookmarked = vocab.japanese in savedJapaneseSet,
+                            onSpeak = onSpeakJapanese,
+                            onBookmark = {
+                                onBookmarkItem(
+                                    vocab.japanese,
+                                    "${vocab.reading} (${vocab.romaji})",
+                                    vocab.meaningId,
+                                    vocab.category,
+                                    vocab.level,
+                                    vocab.exampleSentenceJp
+                                )
+                            },
+                            tagPrefix = "kotoba_${vocab.id}"
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -252,9 +506,14 @@ private fun KanaMasterSection(
                             .testTag("kana_mode_katakana")
                     )
                 }
+                val kanaGroupLabels = listOf(
+                    "Dasar (${KanaCurriculum.seionList.size})",
+                    "Dakuten (${KanaCurriculum.dakutenList.size})",
+                    "Yoon (${KanaCurriculum.yoonList.size})"
+                )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf("Dasar (46)", "Dakuten (23)", "Yoon (14)").indices.toList()) { idx ->
-                        val label = listOf("Dasar (46)", "Dakuten (23)", "Yoon (14)")[idx]
+                    items(kanaGroupLabels.indices.toList()) { idx ->
+                        val label = kanaGroupLabels[idx]
                         FilterChip(
                             selected = kanaGroup == idx,
                             onClick = {
@@ -289,69 +548,92 @@ private fun KanaMasterSection(
                 shadowOffset = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .size(68.dp)
-                            .clickable { onSpeakJapanese(selectedKana.hiragana, false) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = if (showKatakana) selectedKana.katakana else selectedKana.hiragana,
-                                fontSize = 34.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .size(74.dp)
+                                .clickable { onSpeakJapanese(selectedKana.hiragana, false) }
                         ) {
-                            Text(
-                                text = selectedKana.romaji.uppercase(),
-                                style = MaterialTheme.typography.titleLarge.copy(fontFamily = MonoFontFamily),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            LevelBadge(text = "${selectedKana.hiragana} / ${selectedKana.katakana}")
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Text(
+                                    text = if (showKatakana) selectedKana.katakana else selectedKana.hiragana,
+                                    fontSize = 30.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = selectedKana.romaji,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = MonoFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
-                        Text(
-                            text = selectedKana.mnemonic,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    IconButton(
-                        onClick = { onSpeakJapanese(selectedKana.hiragana, false) },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .testTag("kana_detail_speak_normal")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = "Putar suara Kana",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = selectedKana.romaji.uppercase(),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = MonoFontFamily),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                LevelBadge(text = "${selectedKana.hiragana} / ${selectedKana.katakana}")
+                            }
+                            Text(
+                                text = JapaneseReadingHelper.kanaPronunciationGuideId(selectedKana.romaji.substringBefore(" ")),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = selectedKana.mnemonic,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        IconButton(
+                            onClick = { onSpeakJapanese(selectedKana.hiragana, false) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primary)
+                                .testTag("kana_detail_speak_normal")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = "Putar suara Kana",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Responsive 5-Column Sketched Gojuon Grid
+        // Responsive 5-Column Sketched Gojuon Grid (Japanese Char + Romaji reading + Pair)
         items(kanaRows) { rowChars ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -369,7 +651,7 @@ private fun KanaMasterSection(
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .height(64.dp)
+                            .height(70.dp)
                             .clickable {
                                 selectedKana = kana
                                 onSpeakJapanese(kana.hiragana, false)
@@ -383,14 +665,23 @@ private fun KanaMasterSection(
                         ) {
                             Text(
                                 text = if (showKatakana) kana.katakana else kana.hiragana,
-                                fontSize = 22.sp,
+                                fontSize = if (kana.hiragana.length > 1) 18.sp else 22.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
                             Text(
                                 text = kana.romaji,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = MonoFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = if (showKatakana) kana.hiragana else kana.katakana,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -681,13 +972,28 @@ private fun JftBasicSection(
                                 )
                             }
                         }
+                        val topicRomaji = remember(mod.topicJp) {
+                            JapaneseReadingHelper.readingForJapanese(mod.topicJp)
+                        }
                         Text(text = mod.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = mod.topicJp,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = mod.topicJp,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (!topicRomaji.isNullOrBlank()) {
+                                Text(
+                                    text = topicRomaji,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = MonoFontFamily,
+                                        fontStyle = FontStyle.Italic
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                         Text(
                             text = mod.descriptionId,
                             style = MaterialTheme.typography.bodySmall,
@@ -796,8 +1102,21 @@ private fun SswSection(
                 shadowOffset = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                val sectorRomaji = remember(activeSector.titleJp) {
+                    JapaneseReadingHelper.readingForJapanese(activeSector.titleJp)
+                }
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     LevelBadge(text = activeSector.titleJp)
+                    if (!sectorRomaji.isNullOrBlank()) {
+                        Text(
+                            text = sectorRomaji,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = MonoFontFamily,
+                                fontStyle = FontStyle.Italic
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Text(
                         text = activeSector.titleId,
                         style = MaterialTheme.typography.titleLarge
@@ -872,6 +1191,9 @@ private fun SswSection(
                         )
                     }
                     activeSector.safetyPhrases.forEach { (jp, idMeaning) ->
+                        val phraseRomaji = remember(jp) {
+                            JapaneseReadingHelper.readingForJapanese(jp)
+                        }
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                             shape = RoundedCornerShape(10.dp),
@@ -884,8 +1206,21 @@ private fun SswSection(
                                 modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
                                     Text(text = jp, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                    if (!phraseRomaji.isNullOrBlank()) {
+                                        Text(
+                                            text = phraseRomaji,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontFamily = MonoFontFamily,
+                                                fontStyle = FontStyle.Italic
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                     Text(text = idMeaning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 IconButton(onClick = { onSpeakJapanese(jp, false) }) {
@@ -920,6 +1255,10 @@ private fun KanjiCard(
     onSpeak: (String, Boolean) -> Unit,
     onBookmark: () -> Unit
 ) {
+    val onyomiRomaji = remember(kanji.onyomi) { JapaneseReadingHelper.kanaToRomaji(kanji.onyomi) }
+    val kunyomiRomaji = remember(kanji.kunyomi) { JapaneseReadingHelper.kanaToRomaji(kanji.kunyomi) }
+    val exampleRomaji = remember(kanji.exampleReading) { JapaneseReadingHelper.kanaToRomaji(kanji.exampleReading) }
+
     SketchCard(
         cornerRadius = 13.dp,
         shadowOffset = 2.5.dp,
@@ -932,20 +1271,33 @@ private fun KanjiCard(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier
-                        .size(60.dp)
+                        .size(66.dp)
                         .clickable { onSpeak(kanji.exampleJp, false) }
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
                         Text(
                             text = kanji.character,
-                            fontSize = 30.sp,
+                            fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = onyomiRomaji.substringBefore(" / "),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = MonoFontFamily,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -954,12 +1306,24 @@ private fun KanjiCard(
                         LevelBadge(text = "${kanji.strokes} gor")
                     }
                     Text(
-                        text = "On: ${kanji.onyomi}  •  Kun: ${kanji.kunyomi}",
+                        text = "On: ${kanji.onyomi} ($onyomiRomaji)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (kanji.kunyomi != "—") {
+                        Text(
+                            text = "Kun: ${kanji.kunyomi} ($kunyomiRomaji)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Text(
-                        text = "${kanji.exampleJp} (${kanji.exampleReading}) — ${kanji.exampleMeaning}",
+                        text = "${kanji.exampleJp}  (${kanji.exampleReading} • $exampleRomaji)",
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Arti contoh: ${kanji.exampleMeaning}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -983,6 +1347,9 @@ private fun VocabCard(
     onSpeak: (String, Boolean) -> Unit,
     onBookmark: () -> Unit
 ) {
+    val sentenceRomaji = remember(vocab.exampleSentenceJp) {
+        JapaneseReadingHelper.readingForJapanese(vocab.exampleSentenceJp)
+    }
     SketchCard(
         cornerRadius = 13.dp,
         shadowOffset = 2.5.dp,
@@ -1002,8 +1369,11 @@ private fun VocabCard(
                     )
                     Text(
                         text = "${vocab.reading}  •  ${vocab.romaji}",
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = MonoFontFamily,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
                 LevelBadge(text = vocab.level)
@@ -1021,8 +1391,21 @@ private fun VocabCard(
                     .fillMaxWidth()
                     .clickable { onSpeak(vocab.exampleSentenceJp, false) }
             ) {
-                Column(modifier = Modifier.padding(10.dp)) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(text = vocab.exampleSentenceJp, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                    if (!sentenceRomaji.isNullOrBlank()) {
+                        Text(
+                            text = sentenceRomaji,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = MonoFontFamily,
+                                fontStyle = FontStyle.Italic
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Text(text = vocab.exampleSentenceId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -1044,13 +1427,28 @@ private fun GrammarCard(
     onSpeak: (String, Boolean) -> Unit,
     onBookmark: () -> Unit
 ) {
+    val exampleRomaji = remember(grammar.exampleJp) {
+        JapaneseReadingHelper.readingForJapanese(grammar.exampleJp)
+    }
     SketchCard(
         cornerRadius = 13.dp,
         shadowOffset = 2.5.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text = grammar.pattern, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(text = grammar.pattern, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                if (grammar.reading.isNotBlank()) {
+                    Text(
+                        text = grammar.reading,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = MonoFontFamily,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             Text(text = grammar.meaningId, style = MaterialTheme.typography.titleSmall)
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -1077,8 +1475,21 @@ private fun GrammarCard(
                     .fillMaxWidth()
                     .clickable { onSpeak(grammar.exampleJp, false) }
             ) {
-                Column(modifier = Modifier.padding(10.dp)) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(text = grammar.exampleJp, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    if (!exampleRomaji.isNullOrBlank()) {
+                        Text(
+                            text = exampleRomaji,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = MonoFontFamily,
+                                fontStyle = FontStyle.Italic
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Text(text = grammar.exampleId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

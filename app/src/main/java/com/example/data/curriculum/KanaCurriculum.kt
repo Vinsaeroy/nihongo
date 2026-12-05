@@ -74,6 +74,8 @@ object KanaCurriculum {
         KanaChar("d_ze", "ぜ", "ゼ", "ze", "ZA", "せ + ten-ten = ze"),
         KanaChar("d_zo", "ぞ", "ゾ", "zo", "ZA", "そ + ten-ten = zo"),
         KanaChar("d_da", "だ", "ダ", "da", "DA", "た + ten-ten = da"),
+        KanaChar("d_di", "ぢ", "ヂ", "ji (di)", "DA", "ち + ten-ten = ji/di (jarang dipakai, contoh: はなぢ = mimisan)"),
+        KanaChar("d_du", "づ", "ヅ", "zu (du)", "DA", "つ + ten-ten = zu/du (contoh: つづく = berlanjut)"),
         KanaChar("d_de", "で", "デ", "de", "DA", "て + ten-ten = de"),
         KanaChar("d_do", "ど", "ド", "do", "DA", "と + ten-ten = do"),
         KanaChar("d_ba", "ば", "バ", "ba", "BA", "は + ten-ten = ba"),
@@ -89,20 +91,50 @@ object KanaCurriculum {
     )
 
     val yoonList: List<KanaChar> = listOf(
-        KanaChar("y_kya", "きゃ", "キャ", "kya", "YOON", "き + ゃ kecil = kya"),
-        KanaChar("y_kyu", "きゅ", "キュ", "kyu", "YOON", "き + ゅ kecil = kyu"),
-        KanaChar("y_kyo", "きょ", "キョ", "kyo", "YOON", "き + ょ kecil = kyo"),
-        KanaChar("y_sha", "しゃ", "シャ", "sha", "YOON", "し + ゃ kecil = sha"),
-        KanaChar("y_shu", "しゅ", "シュ", "shu", "YOON", "し + ゅ kecil = shu"),
-        KanaChar("y_sho", "しょ", "ショ", "sho", "YOON", "し + ょ kecil = sho"),
-        KanaChar("y_cha", "ちゃ", "チャ", "cha", "YOON", "ち + ゃ kecil = cha"),
-        KanaChar("y_chu", "ちゅ", "チュ", "chu", "YOON", "ち + ゅ kecil = chu"),
-        KanaChar("y_cho", "ちょ", "チョ", "cho", "YOON", "ち + ょ kecil = cho"),
-        KanaChar("y_nya", "にゃ", "ニャ", "nya", "YOON", "に + ゃ kecil = nya"),
-        KanaChar("y_ryo", "りょ", "リョ", "ryo", "YOON", "り + ょ kecil = ryo"),
-        KanaChar("y_ja", "じゃ", "ジャ", "ja", "YOON", "じ + ゃ kecil = ja"),
-        KanaChar("y_ju", "じゅ", "ジュ", "ju", "YOON", "じ + ゅ kecil = ju"),
-        KanaChar("y_jo", "じょ", "ジョ", "jo", "YOON", "じ + ょ kecil = jo")
+        // KYA
+        KanaChar("y_kya", "きゃ", "キャ", "kya", "YOON", "き + ゃ kecil = kya (contoh: きゃく / kyaku = tamu)"),
+        KanaChar("y_kyu", "きゅ", "キュ", "kyu", "YOON", "き + ゅ kecil = kyu (contoh: きゅう / kyuu = sembilan)"),
+        KanaChar("y_kyo", "きょ", "キョ", "kyo", "YOON", "き + ょ kecil = kyo (contoh: きょう / kyou = hari ini)"),
+        // SHA
+        KanaChar("y_sha", "しゃ", "シャ", "sha", "YOON", "し + ゃ kecil = sha (contoh: しゃしん / shashin = foto)"),
+        KanaChar("y_shu", "しゅ", "シュ", "shu", "YOON", "し + ゅ kecil = shu (contoh: しゅみ / shumi = hobi)"),
+        KanaChar("y_sho", "しょ", "ショ", "sho", "YOON", "し + ょ kecil = sho (contoh: しょうゆ / shouyu = kecap asin)"),
+        // CHA
+        KanaChar("y_cha", "ちゃ", "チャ", "cha", "YOON", "ち + ゃ kecil = cha (contoh: おちゃ / ocha = teh)"),
+        KanaChar("y_chu", "ちゅ", "チュ", "chu", "YOON", "ち + ゅ kecil = chu (contoh: ちゅうい / chuui = hati-hati)"),
+        KanaChar("y_cho", "ちょ", "チョ", "cho", "YOON", "ち + ょ kecil = cho (contoh: ちょっと / chotto = sebentar)"),
+        // NYA
+        KanaChar("y_nya", "にゃ", "ニャ", "nya", "YOON", "に + ゃ kecil = nya (suara kucing: にゃあ / nyaa)"),
+        KanaChar("y_nyu", "にゅ", "ニュ", "nyu", "YOON", "に + ゅ kecil = nyu (contoh: ぎゅうにゅう / gyuunyuu = susu)"),
+        KanaChar("y_nyo", "にょ", "ニョ", "nyo", "YOON", "に + ょ kecil = nyo"),
+        // HYA
+        KanaChar("y_hya", "ひゃ", "ヒャ", "hya", "YOON", "ひ + ゃ kecil = hya (contoh: ひゃく / hyaku = seratus)"),
+        KanaChar("y_hyu", "ひゅ", "ヒュ", "hyu", "YOON", "ひ + ゅ kecil = hyu"),
+        KanaChar("y_hyo", "ひょ", "ヒョ", "hyo", "YOON", "ひ + ょ kecil = hyo (contoh: ひょう / hyou = tabel)"),
+        // MYA
+        KanaChar("y_mya", "みゃ", "ミャ", "mya", "YOON", "み + ゃ kecil = mya (contoh: みゃく / myaku = denyut nadi)"),
+        KanaChar("y_myu", "みゅ", "ミュ", "myu", "YOON", "み + ゅ kecil = myu (contoh: ミュージック / myuujikku)"),
+        KanaChar("y_myo", "みょ", "ミョ", "myo", "YOON", "み + ょ kecil = myo (contoh: みょうじ / myouji = marga)"),
+        // RYA
+        KanaChar("y_rya", "りゃ", "リャ", "rya", "YOON", "り + ゃ kecil = rya (contoh: りゃく / ryaku = singkatan)"),
+        KanaChar("y_ryu", "りゅ", "リュ", "ryu", "YOON", "り + ゅ kecil = ryu (contoh: りゅうがく / ryuugaku = studi luar negeri)"),
+        KanaChar("y_ryo", "りょ", "リョ", "ryo", "YOON", "り + ょ kecil = ryo (contoh: りょこう / ryokou = wisata)"),
+        // GYA
+        KanaChar("y_gya", "ぎゃ", "ギャ", "gya", "YOON", "ぎ + ゃ kecil = gya (contoh: ぎゃく / gyaku = kebalikan)"),
+        KanaChar("y_gyu", "ぎゅ", "ギュ", "gyu", "YOON", "ぎ + ゅ kecil = gyu (contoh: ぎゅうにく / gyuuniku = daging sapi)"),
+        KanaChar("y_gyo", "ぎょ", "ギョ", "gyo", "YOON", "ぎ + ょ kecil = gyo (contoh: ぎょうざ / gyouza = gyoza)"),
+        // JA
+        KanaChar("y_ja", "じゃ", "ジャ", "ja", "YOON", "じ + ゃ kecil = ja (contoh: じゃあね / jaa ne = sampai jumpa)"),
+        KanaChar("y_ju", "じゅ", "ジュ", "ju", "YOON", "じ + ゅ kecil = ju (contoh: じゅう / juu = sepuluh)"),
+        KanaChar("y_jo", "じょ", "ジョ", "jo", "YOON", "じ + ょ kecil = jo (contoh: じょうず / jouzu = pandai)"),
+        // BYA
+        KanaChar("y_bya", "びゃ", "ビャ", "bya", "YOON", "び + ゃ kecil = bya (contoh: さんびゃく / sanbyaku = 300)"),
+        KanaChar("y_byu", "びゅ", "ビュ", "byu", "YOON", "び + ゅ kecil = byu (contoh: びゅう / byuu)"),
+        KanaChar("y_byo", "びょ", "ビョ", "byo", "YOON", "び + ょ kecil = byo (contoh: びょういん / byouin = rumah sakit)"),
+        // PYA
+        KanaChar("y_pya", "ぴゃ", "ピャ", "pya", "YOON", "ぴ + ゃ kecil = pya (contoh: ろっぴゃく / roppyaku = 600)"),
+        KanaChar("y_pyu", "ぴゅ", "ピュ", "pyu", "YOON", "ぴ + ゅ kecil = pyu (contoh: コンピューター / konpyuutaa)"),
+        KanaChar("y_pyo", "ぴょ", "ピョ", "pyo", "YOON", "ぴ + ょ kecil = pyo (contoh: はっぴょう / happyou = presentasi)")
     )
 
     val allKana: List<KanaChar> = seionList + dakutenList + yoonList

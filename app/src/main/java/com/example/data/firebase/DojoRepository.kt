@@ -2,8 +2,13 @@ package com.example.data.firebase
 
 import android.content.Context
 import com.example.R
+import com.example.data.model.CommunityAnnouncement
+import com.example.data.model.CommunityChannel
+import com.example.data.model.CommunityMessage
+import com.example.data.model.DojoRankSystem
 import com.example.data.model.ExamAttempt
 import com.example.data.model.GameScore
+import com.example.data.model.LeaderboardEntry
 import com.example.data.model.StudyCard
 import com.example.data.model.StudyTrack
 import com.example.data.model.UserProfile
@@ -46,10 +51,42 @@ class DojoRepository(
         return uid
     }
 
+    fun isBootstrappedSuperAdmin(): Boolean {
+        val user = auth.currentUser ?: return false
+        val email = user.email ?: return false
+        return user.isEmailVerified &&
+            DojoRankSystem.BOOTSTRAPPED_SUPERADMIN_EMAILS.any { it.equals(email, ignoreCase = true) }
+    }
+
     private fun todayDateString(): String =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     // --- Real-time Streams (Query.snapshots / DocumentReference.snapshots) ---
+
+    fun observeIsSuperAdmin(userId: String): Flow<Boolean> = flow {
+        val uid = requireUserId(userId)
+        if (isBootstrappedSuperAdmin()) {
+            emit(true)
+            return@flow
+        }
+        val path = "admins/$uid"
+        emitAll(
+            db.collection("admins").document(uid)
+                .snapshots()
+                .map { snapshot -> snapshot.exists() }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.GET, path)
+                    }
+                    emit(false)
+                }
+        )
+    }
 
     fun observeUserProfile(userId: String): Flow<UserProfile?> = flow {
         val uid = requireUserId(userId)
@@ -162,16 +199,156 @@ class DojoRepository(
         )
     }
 
+    fun observeLeaderboard(userId: String): Flow<List<LeaderboardEntry>> = flow {
+        val uid = requireUserId(userId)
+        val path = "leaderboard"
+        emitAll(
+            db.collection("leaderboard")
+                .whereEqualTo("visibility", "PUBLIC")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        LeaderboardEntry::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedWith(compareByDescending<LeaderboardEntry> { it.totalXp }.thenByDescending { it.bestQuizScore })
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeCommunityMessages(userId: String): Flow<List<CommunityMessage>> = flow {
+        val uid = requireUserId(userId)
+        val path = "community_messages"
+        emitAll(
+            db.collection("community_messages")
+                .whereEqualTo("status", "ACTIVE")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CommunityMessage::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt?.seconds ?: Long.MAX_VALUE }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeAnnouncements(userId: String): Flow<List<CommunityAnnouncement>> = flow {
+        val uid = requireUserId(userId)
+        val path = "announcements"
+        val query = if (isBootstrappedSuperAdmin()) {
+            db.collection("announcements")
+        } else {
+            db.collection("announcements").whereEqualTo("active", true)
+        }
+        emitAll(
+            query.snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CommunityAnnouncement::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt?.seconds ?: Long.MAX_VALUE }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    // --- Public Leaderboard Sync Helper ---
+
+    private suspend fun syncLeaderboardInternal(
+        uid: String,
+        displayName: String,
+        targetTrack: String,
+        totalXp: Long,
+        bestQuizScore: Long,
+        streakDays: Long,
+        completedCount: Int,
+        isSuperAdmin: Boolean
+    ) {
+        val docRef = db.collection("leaderboard").document(uid)
+        val safeName = displayName.trim().take(80).ifEmpty { "Pelajar Nihongo" }
+        val safeXp = totalXp.coerceIn(0L, 10_000_000L)
+        val safeLevel = DojoRankSystem.levelForXp(safeXp).toLong()
+        val safeBest = bestQuizScore.coerceIn(0L, 1_000_000L)
+        val safeStreak = streakDays.coerceIn(0L, 10_000L)
+        val safeCompleted = completedCount.coerceIn(0, 500).toLong()
+
+        val existing = docRef.get().await()
+        if (!existing.exists()) {
+            val payload = mapOf(
+                "userId" to uid,
+                "displayName" to safeName,
+                "targetTrack" to targetTrack,
+                "totalXp" to safeXp,
+                "level" to safeLevel,
+                "bestQuizScore" to safeBest,
+                "streakDays" to safeStreak,
+                "completedCount" to safeCompleted,
+                "role" to if (isSuperAdmin) "SUPERADMIN" else "MEMBER",
+                "muted" to false,
+                "visibility" to "PUBLIC",
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+        } else {
+            val existingRole = existing.getString("role") ?: "MEMBER"
+            val nextRole = if (isSuperAdmin) "SUPERADMIN" else existingRole
+            docRef.update(
+                mapOf(
+                    "displayName" to safeName,
+                    "targetTrack" to targetTrack,
+                    "totalXp" to safeXp,
+                    "level" to safeLevel,
+                    "bestQuizScore" to safeBest,
+                    "streakDays" to safeStreak,
+                    "completedCount" to safeCompleted,
+                    "role" to nextRole,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+    }
+
     // --- Authenticated Crash-Safe Mutations returning Result<Unit> ---
 
-    suspend fun ensureUserProfile(userId: String, rawDisplayName: String): Result<Unit> {
+    suspend fun ensureUserProfile(userId: String, rawDisplayName: String, isSuperAdmin: Boolean): Result<Unit> {
         val path = "users/$userId"
         return try {
             val uid = requireUserId(userId)
             val docRef = db.collection("users").document(uid)
             val existing = docRef.get().await()
+            val safeName = rawDisplayName.trim().take(80).ifEmpty { "Pelajar Nihongo" }
             if (!existing.exists()) {
-                val safeName = rawDisplayName.trim().take(80).ifEmpty { "Pelajar Nihongo" }
                 val payload = mapOf(
                     "userId" to uid,
                     "displayName" to safeName,
@@ -185,6 +362,21 @@ class DojoRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 docRef.set(payload).await()
+                syncLeaderboardInternal(uid, safeName, StudyTrack.JFT_BASIC.code, 0L, 0L, 1L, 0, isSuperAdmin)
+            } else {
+                val prof = existing.toObject(UserProfile::class.java)
+                if (prof != null) {
+                    syncLeaderboardInternal(
+                        uid = uid,
+                        displayName = prof.displayName,
+                        targetTrack = prof.targetTrack,
+                        totalXp = prof.totalXp,
+                        bestQuizScore = prof.bestQuizScore,
+                        streakDays = prof.streakDays,
+                        completedCount = prof.completedLessonIds.size,
+                        isSuperAdmin = isSuperAdmin
+                    )
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -195,7 +387,48 @@ class DojoRepository(
         }
     }
 
-    suspend fun updateTargetTrack(userId: String, track: StudyTrack): Result<Unit> {
+    suspend fun updateDisplayName(
+        userId: String,
+        newDisplayName: String,
+        currentProfile: UserProfile?,
+        isSuperAdmin: Boolean
+    ): Result<Unit> {
+        val path = "users/$userId"
+        return try {
+            val uid = requireUserId(userId)
+            val safeName = newDisplayName.trim().take(80)
+            require(safeName.isNotEmpty()) { "Nama tampilan tidak boleh kosong." }
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "displayName" to safeName,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            syncLeaderboardInternal(
+                uid = uid,
+                displayName = safeName,
+                targetTrack = currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
+                totalXp = currentProfile?.totalXp ?: 0L,
+                bestQuizScore = currentProfile?.bestQuizScore ?: 0L,
+                streakDays = currentProfile?.streakDays ?: 1L,
+                completedCount = currentProfile?.completedLessonIds?.size ?: 0,
+                isSuperAdmin = isSuperAdmin
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateTargetTrack(
+        userId: String,
+        track: StudyTrack,
+        currentProfile: UserProfile?,
+        isSuperAdmin: Boolean
+    ): Result<Unit> {
         val path = "users/$userId"
         return try {
             val uid = requireUserId(userId)
@@ -205,6 +438,16 @@ class DojoRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            syncLeaderboardInternal(
+                uid = uid,
+                displayName = currentProfile?.displayName ?: "Pelajar Nihongo",
+                targetTrack = track.code,
+                totalXp = currentProfile?.totalXp ?: 0L,
+                bestQuizScore = currentProfile?.bestQuizScore ?: 0L,
+                streakDays = currentProfile?.streakDays ?: 1L,
+                completedCount = currentProfile?.completedLessonIds?.size ?: 0,
+                isSuperAdmin = isSuperAdmin
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -217,7 +460,8 @@ class DojoRepository(
     suspend fun toggleLessonCompleted(
         userId: String,
         lessonId: String,
-        currentProfile: UserProfile?
+        currentProfile: UserProfile?,
+        isSuperAdmin: Boolean
     ): Result<Unit> {
         val path = "users/$userId"
         return try {
@@ -254,6 +498,16 @@ class DojoRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            syncLeaderboardInternal(
+                uid = uid,
+                displayName = currentProfile?.displayName ?: "Pelajar Nihongo",
+                targetTrack = currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
+                totalXp = nextXp,
+                bestQuizScore = currentProfile?.bestQuizScore ?: 0L,
+                streakDays = nextStreak,
+                completedCount = existingIds.size,
+                isSuperAdmin = isSuperAdmin
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -273,7 +527,8 @@ class DojoRepository(
         totalQuestions: Int,
         passed: Boolean,
         durationSeconds: Int,
-        currentProfile: UserProfile?
+        currentProfile: UserProfile?,
+        isSuperAdmin: Boolean
     ): Result<Unit> {
         var path = "users/$userId/exam_attempts"
         return try {
@@ -302,7 +557,6 @@ class DojoRepository(
             )
             docRef.set(payload).await()
 
-            // Award XP to profile
             val xpBonus = if (passed) 120L else 50L
             val nextXp = ((currentProfile?.totalXp ?: 0L) + xpBonus).coerceIn(0L, 10_000_000L)
             db.collection("users").document(uid).update(
@@ -312,6 +566,16 @@ class DojoRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            syncLeaderboardInternal(
+                uid = uid,
+                displayName = currentProfile?.displayName ?: "Pelajar Nihongo",
+                targetTrack = currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
+                totalXp = nextXp,
+                bestQuizScore = currentProfile?.bestQuizScore ?: 0L,
+                streakDays = currentProfile?.streakDays ?: 1L,
+                completedCount = currentProfile?.completedLessonIds?.size ?: 0,
+                isSuperAdmin = isSuperAdmin
+            )
 
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -420,7 +684,8 @@ class DojoRepository(
         accuracyPercent: Int,
         maxCombo: Int,
         xpEarned: Int,
-        currentProfile: UserProfile?
+        currentProfile: UserProfile?,
+        isSuperAdmin: Boolean
     ): Result<Unit> {
         var path = "users/$userId/game_scores"
         return try {
@@ -454,12 +719,229 @@ class DojoRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            syncLeaderboardInternal(
+                uid = uid,
+                displayName = currentProfile?.displayName ?: "Pelajar Nihongo",
+                targetTrack = currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
+                totalXp = nextXp,
+                bestQuizScore = bestScore,
+                streakDays = currentProfile?.streakDays ?: 1L,
+                completedCount = currentProfile?.completedLessonIds?.size ?: 0,
+                isSuperAdmin = isSuperAdmin
+            )
 
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- Community Chat Mutations ---
+
+    suspend fun postCommunityMessage(
+        userId: String,
+        authorName: String,
+        authorLevel: Int,
+        isSuperAdmin: Boolean,
+        channel: CommunityChannel,
+        text: String
+    ): Result<Unit> {
+        var path = "community_messages"
+        return try {
+            val uid = requireUserId(userId)
+            val safeText = text.trim().take(500)
+            require(safeText.isNotEmpty()) { "Pesan tidak boleh kosong." }
+            val safeAuthor = authorName.trim().take(80).ifEmpty { "Pelajar Nihongo" }
+
+            val docRef = db.collection("community_messages").document()
+            path = docRef.path
+            val payload = mapOf(
+                "authorId" to uid,
+                "authorName" to safeAuthor,
+                "authorLevel" to authorLevel.coerceIn(1, 200).toLong(),
+                "authorRole" to if (isSuperAdmin) "SUPERADMIN" else "MEMBER",
+                "channel" to channel.code,
+                "text" to safeText,
+                "status" to "ACTIVE",
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCommunityMessage(userId: String, messageId: String): Result<Unit> {
+        val path = "community_messages/$messageId"
+        return try {
+            requireUserId(userId)
+            require(messageId.isNotBlank()) { "ID pesan kosong." }
+            db.collection("community_messages").document(messageId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- Superadmin Dashboard Mutations ---
+
+    suspend fun createAnnouncement(
+        userId: String,
+        authorName: String,
+        title: String,
+        body: String
+    ): Result<Unit> {
+        var path = "announcements"
+        return try {
+            val uid = requireUserId(userId)
+            val safeTitle = title.trim().take(100)
+            val safeBody = body.trim().take(400)
+            require(safeTitle.isNotEmpty() && safeBody.isNotEmpty()) {
+                "Judul dan isi pengumuman wajib diisi."
+            }
+            val safeAuthor = authorName.trim().take(80).ifEmpty { "Superadmin Dojo" }
+            val docRef = db.collection("announcements").document()
+            path = docRef.path
+            val payload = mapOf(
+                "authorId" to uid,
+                "authorName" to safeAuthor,
+                "title" to safeTitle,
+                "body" to safeBody,
+                "active" to true,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleAnnouncementActive(userId: String, announcementId: String, active: Boolean): Result<Unit> {
+        val path = "announcements/$announcementId"
+        return try {
+            requireUserId(userId)
+            db.collection("announcements").document(announcementId).update(
+                mapOf(
+                    "active" to active,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAnnouncement(userId: String, announcementId: String): Result<Unit> {
+        val path = "announcements/$announcementId"
+        return try {
+            requireUserId(userId)
+            db.collection("announcements").document(announcementId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun moderateLeaderboardUser(
+        adminUserId: String,
+        targetEntry: LeaderboardEntry,
+        newMuted: Boolean,
+        bonusXpDelta: Long
+    ): Result<Unit> {
+        val targetUid = targetEntry.userId.ifBlank { targetEntry.id }
+        val path = "leaderboard/$targetUid"
+        return try {
+            requireUserId(adminUserId)
+            require(targetUid.isNotBlank()) { "Target pengguna tidak valid." }
+            val nextXp = (targetEntry.totalXp + bonusXpDelta).coerceIn(0L, 10_000_000L)
+            val nextLevel = DojoRankSystem.levelForXp(nextXp).toLong()
+
+            db.collection("leaderboard").document(targetUid).update(
+                mapOf(
+                    "totalXp" to nextXp,
+                    "level" to nextLevel,
+                    "muted" to newMuted,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            // Mirror moderation to user profile if present
+            val userDoc = db.collection("users").document(targetUid)
+            if (userDoc.get().await().exists()) {
+                userDoc.update(
+                    mapOf(
+                        "totalXp" to nextXp,
+                        "muted" to newMuted,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun setUserAdminRole(
+        adminUserId: String,
+        targetEntry: LeaderboardEntry,
+        promoteToAdmin: Boolean
+    ): Result<Unit> {
+        val targetUid = targetEntry.userId.ifBlank { targetEntry.id }
+        val path = "admins/$targetUid"
+        return try {
+            val uid = requireUserId(adminUserId)
+            require(targetUid.isNotBlank()) { "Target UID tidak valid." }
+
+            if (promoteToAdmin) {
+                db.collection("admins").document(targetUid).set(
+                    mapOf(
+                        "userId" to targetUid,
+                        "grantedBy" to uid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                db.collection("admins").document(targetUid).delete().await()
+            }
+
+            val roleStr = if (promoteToAdmin) "SUPERADMIN" else "MEMBER"
+            db.collection("leaderboard").document(targetUid).update(
+                mapOf(
+                    "role" to roleStr,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }

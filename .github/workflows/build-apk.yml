@@ -1,4 +1,4 @@
-name: Build Nihongo Dojo APK
+name: Build Otodidak Kuasai Bahasa Jepang APK
 
 on:
   push:
@@ -70,7 +70,7 @@ jobs:
 
           keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
 
-      - name: Build Debug APK
+      - name: Build Otodidak Kuasai Bahasa Jepang APK
         shell: bash
         run: |
           if [ -f gradlew ] && [ -s gradle/wrapper/gradle-wrapper.jar ]; then
@@ -82,10 +82,21 @@ jobs:
             gradle :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace
           fi
 
+      - name: Package Otodidak Kuasai Bahasa Jepang.apk
+        shell: bash
+        run: |
+          mkdir -p dist-apk
+          APK_SOURCE="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)"
+          if [ -z "$APK_SOURCE" ]; then
+            echo "APK file not found!"
+            exit 1
+          fi
+          cp "$APK_SOURCE" "dist-apk/Otodidak Kuasai Bahasa Jepang.apk"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NihongoDojo-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: Otodidak Kuasai Bahasa Jepang
+          path: dist-apk/Otodidak Kuasai Bahasa Jepang.apk
           if-no-files-found: error
           retention-days: 30

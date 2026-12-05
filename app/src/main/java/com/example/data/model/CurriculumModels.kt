@@ -86,6 +86,13 @@ data class SswSector(
     val safetyPhrases: List<Pair<String, String>>
 )
 
+data class ExamSectionRule(
+    val code: String,
+    val label: String,
+    val maxScore: Int,
+    val passingScore: Int
+)
+
 data class ExamQuestion(
     val id: String,
     val section: String,
@@ -94,7 +101,9 @@ data class ExamQuestion(
     val audioScriptJp: String? = null,
     val options: List<String>,
     val correctIndex: Int,
-    val explanationId: String
+    val explanationId: String,
+    val scoringGroup: String = "",
+    val subTypeLabel: String = ""
 )
 
 data class ExamBlueprint(
@@ -106,7 +115,11 @@ data class ExamBlueprint(
     val maxScore: Int,
     val passingScore: Int,
     val categoryGroup: String, // "JFT", "SSW", "JLPT"
-    val questions: List<ExamQuestion>
+    val questions: List<ExamQuestion>,
+    val officialBlueprintNote: String = "",
+    val minScaleScore: Int = 0,
+    val sectionRules: List<ExamSectionRule> = emptyList(),
+    val officialAudioPlayLimit: Int? = null
 )
 
 enum class QuizGameMode(

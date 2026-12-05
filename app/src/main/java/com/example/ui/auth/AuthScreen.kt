@@ -121,8 +121,8 @@ fun AuthScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_sketch_hero_dojo_1796442549568),
-                    contentDescription = "Sketsa pensil Gunung Fuji dan Gerbang Torii",
+                    painter = painterResource(id = R.drawable.img_sketch_hero_full_1796450686445),
+                    contentDescription = "Sketsa pensil panorama Gunung Fuji dan Gerbang Torii",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()

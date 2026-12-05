@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Learner profile, XP, streak, completed lessons, and target Japanese exam track.",
+      "description": "Learner profile, XP, streak, completed lessons, target exam track, and moderation status.",
       "type": "object",
       "properties": {
         "userId": {
@@ -38,6 +38,15 @@
           "type": "string",
           "description": "ISO date (YYYY-MM-DD) of last recorded study activity."
         },
+        "role": {
+          "type": "string",
+          "enum": ["MEMBER", "SUPERADMIN"],
+          "description": "Optional RBAC role label managed by Superadmin."
+        },
+        "muted": {
+          "type": "boolean",
+          "description": "Optional chat moderation flag managed by Superadmin."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -62,201 +71,263 @@
         "updatedAt"
       ]
     },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII ranking card for Top Player XP, level, and highest quiz score.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public display name shown on Top Player leaderboard."
+        },
+        "targetTrack": {
+          "type": "string",
+          "enum": ["JFT_BASIC", "SSW", "JLPT_N5", "JLPT_N4", "JLPT_N3", "JLPT_N2", "JLPT_N1"],
+          "description": "Learner's target Japanese exam track."
+        },
+        "totalXp": {
+          "type": "integer",
+          "description": "Total XP points for ranking."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Calculated learner level from total XP."
+        },
+        "bestQuizScore": {
+          "type": "integer",
+          "description": "Highest single-session quiz points."
+        },
+        "streakDays": {
+          "type": "integer",
+          "description": "Study streak days."
+        },
+        "completedCount": {
+          "type": "integer",
+          "description": "Number of completed curriculum modules."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["MEMBER", "SUPERADMIN"],
+          "description": "Public badge role."
+        },
+        "muted": {
+          "type": "boolean",
+          "description": "Community moderation mute state."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["PUBLIC"],
+          "description": "Explicit visibility filter for secure leaderboard queries."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when stats were synced."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "targetTrack",
+        "totalXp",
+        "level",
+        "bestQuizScore",
+        "streakDays",
+        "completedCount",
+        "role",
+        "muted",
+        "visibility",
+        "updatedAt"
+      ]
+    },
+    "CommunityMessage": {
+      "title": "CommunityMessage",
+      "description": "Real-time community chat message posted by an authenticated learner or Superadmin.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the message author."
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Author display name."
+        },
+        "authorLevel": {
+          "type": "integer",
+          "description": "Author level at time of posting."
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["MEMBER", "SUPERADMIN"],
+          "description": "Author role badge."
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["UMUM", "JFT_SSW", "JLPT", "TANYA_SENSEI"],
+          "description": "Community discussion room channel."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body (1 to 500 characters)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE"],
+          "description": "Active status used for secure list queries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when message was sent."
+        }
+      },
+      "required": [
+        "authorId",
+        "authorName",
+        "authorLevel",
+        "authorRole",
+        "channel",
+        "text",
+        "status",
+        "createdAt"
+      ]
+    },
+    "CommunityAnnouncement": {
+      "title": "CommunityAnnouncement",
+      "description": "Official Superadmin broadcast announcement displayed in the Community hub.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "description": "Superadmin UID."
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Superadmin display name."
+        },
+        "title": {
+          "type": "string",
+          "description": "Announcement headline."
+        },
+        "body": {
+          "type": "string",
+          "description": "Announcement details."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the announcement is currently visible to all learners."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when updated."
+        }
+      },
+      "required": [
+        "authorId",
+        "authorName",
+        "title",
+        "body",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted Superadmin registry entry controlled exclusively by the bootstrapped owner.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Promoted admin Firebase Auth UID."
+        },
+        "grantedBy": {
+          "type": "string",
+          "description": "UID of the Superadmin who granted access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["userId", "grantedBy", "createdAt"]
+    },
     "ExamAttempt": {
       "title": "ExamAttempt",
       "description": "Completed mock exam attempt record for JFT-Basic, SSW, or JLPT N5-N1.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the learner."
-        },
+        "userId": { "type": "string" },
         "examType": {
           "type": "string",
-          "enum": [
-            "JFT_BASIC",
-            "SSW_KAIGO",
-            "SSW_FOOD",
-            "SSW_AGRI",
-            "SSW_TECH",
-            "JLPT_N5",
-            "JLPT_N4",
-            "JLPT_N3",
-            "JLPT_N2",
-            "JLPT_N1"
-          ],
-          "description": "Identifier for the simulated exam type."
+          "enum": ["JFT_BASIC", "SSW_KAIGO", "SSW_FOOD", "SSW_AGRI", "SSW_TECH", "JLPT_N5", "JLPT_N4", "JLPT_N3", "JLPT_N2", "JLPT_N1"]
         },
-        "examTitle": {
-          "type": "string",
-          "description": "Human-readable title of the exam simulation."
-        },
-        "score": {
-          "type": "integer",
-          "description": "Scaled score earned in the simulation."
-        },
-        "maxScore": {
-          "type": "integer",
-          "description": "Maximum possible scaled score (e.g., 250 for JFT-Basic, 180 for JLPT, 100 for SSW)."
-        },
-        "correctCount": {
-          "type": "integer",
-          "description": "Number of correctly answered questions."
-        },
-        "totalQuestions": {
-          "type": "integer",
-          "description": "Total number of questions in the exam."
-        },
-        "passed": {
-          "type": "boolean",
-          "description": "Whether the learner met the passing threshold."
-        },
-        "durationSeconds": {
-          "type": "integer",
-          "description": "Time spent completing the exam in seconds."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) when the exam was submitted."
-        }
+        "examTitle": { "type": "string" },
+        "score": { "type": "integer" },
+        "maxScore": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "passed": { "type": "boolean" },
+        "durationSeconds": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "userId",
-        "examType",
-        "examTitle",
-        "score",
-        "maxScore",
-        "correctCount",
-        "totalQuestions",
-        "passed",
-        "durationSeconds",
-        "createdAt"
-      ]
+      "required": ["userId", "examType", "examTitle", "score", "maxScore", "correctCount", "totalQuestions", "passed", "durationSeconds", "createdAt"]
     },
     "StudyCard": {
       "title": "StudyCard",
       "description": "Personal saved flashcard or bookmarked vocabulary/grammar card for spaced repetition.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the learner."
-        },
-        "japanese": {
-          "type": "string",
-          "description": "Japanese word, kanji, or grammar pattern."
-        },
-        "reading": {
-          "type": "string",
-          "description": "Furigana / hiragana reading and romaji."
-        },
-        "meaning": {
-          "type": "string",
-          "description": "Indonesian meaning and usage explanation."
-        },
-        "category": {
-          "type": "string",
-          "enum": ["KANA", "KANJI", "KOTOBA", "BUNPOU", "JFT", "SSW", "CUSTOM"],
-          "description": "Category tag of the study card."
-        },
-        "level": {
-          "type": "string",
-          "enum": ["BASIC", "N5", "N4", "N3", "N2", "N1", "JFT_A2", "SSW"],
-          "description": "Difficulty or exam level tag."
-        },
-        "note": {
-          "type": "string",
-          "description": "Personal study mnemonic or example note."
-        },
-        "mastered": {
-          "type": "boolean",
-          "description": "Whether the learner marked this card as mastered."
-        },
-        "reviewCount": {
-          "type": "integer",
-          "description": "Number of times this flashcard has been reviewed."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) when saved."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) when last reviewed or edited."
-        }
+        "userId": { "type": "string" },
+        "japanese": { "type": "string" },
+        "reading": { "type": "string" },
+        "meaning": { "type": "string" },
+        "category": { "type": "string", "enum": ["KANA", "KANJI", "KOTOBA", "BUNPOU", "JFT", "SSW", "CUSTOM"] },
+        "level": { "type": "string", "enum": ["BASIC", "N5", "N4", "N3", "N2", "N1", "JFT_A2", "SSW"] },
+        "note": { "type": "string" },
+        "mastered": { "type": "boolean" },
+        "reviewCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "userId",
-        "japanese",
-        "reading",
-        "meaning",
-        "category",
-        "level",
-        "note",
-        "mastered",
-        "reviewCount",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["userId", "japanese", "reading", "meaning", "category", "level", "note", "mastered", "reviewCount", "createdAt", "updatedAt"]
     },
     "GameScore": {
       "title": "GameScore",
-      "description": "Quiz game session result for Kana Sprint, Kanji Match, Particle Builder, Choukai Ear, or Vocab Blitz.",
+      "description": "Quiz game session result.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the learner."
-        },
-        "gameMode": {
-          "type": "string",
-          "enum": ["KANA_SPRINT", "KANJI_MATCH", "PARTICLE_BUILDER", "CHOUKAI_EAR", "VOCAB_BLITZ"],
-          "description": "Identifier of the quiz game mode."
-        },
-        "score": {
-          "type": "integer",
-          "description": "Total points scored in the game session."
-        },
-        "accuracyPercent": {
-          "type": "integer",
-          "description": "Percentage of correct answers (0 to 100)."
-        },
-        "maxCombo": {
-          "type": "integer",
-          "description": "Highest consecutive correct streak achieved."
-        },
-        "xpEarned": {
-          "type": "integer",
-          "description": "Experience points awarded for the session."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp (FieldValue.serverTimestamp()) when game ended."
-        }
+        "userId": { "type": "string" },
+        "gameMode": { "type": "string", "enum": ["KANA_SPRINT", "KANJI_MATCH", "PARTICLE_BUILDER", "CHOUKAI_EAR", "VOCAB_BLITZ"] },
+        "score": { "type": "integer" },
+        "accuracyPercent": { "type": "integer" },
+        "maxCombo": { "type": "integer" },
+        "xpEarned": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "userId",
-        "gameMode",
-        "score",
-        "accuracyPercent",
-        "maxCombo",
-        "xpEarned",
-        "createdAt"
-      ]
+      "required": ["userId", "gameMode", "score", "accuracyPercent", "maxCombo", "xpEarned", "createdAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private learner profile document storing XP, streak, completed lessons, and target exam track."
+      "description": "Private learner profile document storing XP, streak, completed lessons, target track, and moderation state."
     },
     "/users/{userId}/exam_attempts/{attemptId}": {
       "schema": { "$ref": "#/entities/ExamAttempt" },
-      "description": "Learner's completed mock exam attempts (JFT-Basic, SSW, JLPT N5-N1)."
+      "description": "Learner's completed mock exam attempts."
     },
     "/users/{userId}/study_cards/{cardId}": {
       "schema": { "$ref": "#/entities/StudyCard" },
@@ -265,6 +336,22 @@
     "/users/{userId}/game_scores/{scoreId}": {
       "schema": { "$ref": "#/entities/GameScore" },
       "description": "Learner's interactive Japanese quiz game session scores."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII Top Player XP, level, and highest quiz score rankings."
+    },
+    "/community_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/CommunityMessage" },
+      "description": "Real-time community chat messages grouped by channel."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/CommunityAnnouncement" },
+      "description": "Superadmin announcements displayed at the top of Community."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted registry of promoted Superadmin UIDs."
     }
   }
 }

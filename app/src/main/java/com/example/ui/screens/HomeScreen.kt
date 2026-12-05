@@ -26,8 +26,11 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Translate
@@ -50,18 +53,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.curriculum.JftSswCurriculum
 import com.example.data.curriculum.JlptCurriculum
+import com.example.data.curriculum.KotobaBank
+import com.example.data.model.DojoRankSystem
 import com.example.data.model.ExamAttempt
 import com.example.data.model.StudyCard
 import com.example.data.model.StudyTrack
@@ -76,6 +81,7 @@ import com.example.ui.theme.KintsugiGold
 import com.example.ui.theme.MatchaGreen
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ToriiVermilion
+import com.example.util.JapaneseReadingHelper
 import java.util.Calendar
 
 @Composable
@@ -88,26 +94,31 @@ fun HomeScreen(
     onBookmarkVocab: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit,
     onOpenLearnTab: (Int) -> Unit,
     onOpenExamTab: () -> Unit,
-    onOpenGamesTab: () -> Unit
+    onOpenGamesTab: () -> Unit,
+    onOpenCommunityTab: (Int) -> Unit,
+    onOpenProfile: () -> Unit
 ) {
     val activeTrack = StudyTrack.fromCode(profile?.targetTrack ?: StudyTrack.JFT_BASIC.code)
     val completedLessons = profile?.completedLessonIds.orEmpty()
     val totalRoadmapModules = 14
     val roadmapProgress = (completedLessons.size.toFloat() / totalRoadmapModules).coerceIn(0f, 1f)
     val progressPercent = (roadmapProgress * 100).toInt()
+    val currentLevel = DojoRankSystem.levelForXp(profile?.totalXp ?: 0L)
     var showTrackPicker by remember { mutableStateOf(false) }
 
     val dailyVocab = remember {
-        val pool = JftSswCurriculum.jftModules.flatMap { it.keyExpressions } + JlptCurriculum.vocabList
+        val pool = KotobaBank.allVocab.ifEmpty {
+            JftSswCurriculum.jftModules.flatMap { it.keyExpressions } + JlptCurriculum.vocabList
+        }
         val dayIndex = Calendar.getInstance().get(Calendar.DAY_OF_YEAR) % pool.size
         pool[dayIndex]
     }
     val isDailyBookmarked = studyCards.any { it.japanese == dailyVocab.japanese }
 
     val activeLearnTab = when (activeTrack) {
-        StudyTrack.JFT_BASIC -> 2
-        StudyTrack.SSW -> 3
-        else -> 1
+        StudyTrack.JFT_BASIC -> 4
+        StudyTrack.SSW -> 5
+        else -> 3
     }
 
     if (showTrackPicker) {
@@ -174,9 +185,15 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenProfile)
+                        .testTag("home_greeting_profile")
+                ) {
                     Text(
-                        text = "Catatan belajar hari ini,",
+                        text = "Lv.$currentLevel • ${DojoRankSystem.rankTitle(currentLevel)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -211,34 +228,23 @@ fun HomeScreen(
             }
         }
 
-        // 2. Graphite Pencil Sketch Hero Card
+        // 2. Full-Width Graphite Pencil Sketch Hero Card
         item {
-            val surfaceColor = MaterialTheme.colorScheme.surface
             SketchCard(
                 cornerRadius = 16.dp,
                 shadowOffset = 4.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_sketch_hero_dojo_1796442549568),
-                        contentDescription = "Sketsa pensil Gunung Fuji dan Torii",
+                        painter = painterResource(id = R.drawable.img_sketch_hero_full_1796450686445),
+                        contentDescription = "Sketsa pensil panorama Gunung Fuji, Gerbang Torii, dan Pagoda",
                         contentScale = ContentScale.Crop,
-                        alpha = 0.42f,
-                        modifier = Modifier.matchParentSize()
-                    )
-                    Box(
                         modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    0.0f to surfaceColor,
-                                    0.54f to surfaceColor.copy(alpha = 0.92f),
-                                    1.0f to surfaceColor.copy(alpha = 0.14f)
-                                )
-                            )
+                            .fillMaxWidth()
+                            .height(148.dp)
                     )
-
+                    SketchDivider()
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -246,8 +252,9 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             LevelBadge(
                                 text = activeTrack.label,
@@ -261,7 +268,7 @@ fun HomeScreen(
                             )
                         }
 
-                        Column(modifier = Modifier.fillMaxWidth(0.75f)) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = "Fokus Jalur Otodidak",
                                 style = MaterialTheme.typography.titleLarge,
@@ -280,7 +287,7 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.primary,
                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
-                                .fillMaxWidth(0.70f)
+                                .fillMaxWidth()
                                 .height(7.dp)
                                 .clip(RoundedCornerShape(4.dp))
                         )
@@ -337,11 +344,11 @@ fun HomeScreen(
             }
         }
 
-        // 4. Symmetric 2x3 Sketch Quick Access Grid
+        // 4. Symmetric 2x4 Sketch Quick Access Grid
         item {
             SectionHeader(
                 title = "Akses Cepat",
-                subtitle = "Pilih langsung modul atau latihan harian"
+                subtitle = "Pilih langsung modul, kosakata, atau komunitas"
             )
             Spacer(modifier = Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -359,11 +366,34 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f)
                     )
                     SketchQuickCard(
-                        icon = Icons.Outlined.School,
+                        icon = Icons.Outlined.LibraryBooks,
                         badge = "02",
-                        title = "JLPT N5–N1",
-                        subtitle = "Kanji, Kotoba, Bunpou",
+                        title = "Kosakata",
+                        subtitle = "${KotobaBank.allVocab.size} Kata N5–N1 & Kerja",
                         onClick = { onOpenLearnTab(1) },
+                        testTagName = "home_quick_kosakata",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SketchQuickCard(
+                        icon = Icons.Outlined.RecordVoiceOver,
+                        badge = "03",
+                        title = "Percakapan",
+                        subtitle = "6 Dialog Harian & Kerja",
+                        onClick = { onOpenLearnTab(2) },
+                        testTagName = "home_quick_percakapan",
+                        modifier = Modifier.weight(1f)
+                    )
+                    SketchQuickCard(
+                        icon = Icons.Outlined.School,
+                        badge = "04",
+                        title = "JLPT N5–N1",
+                        subtitle = "50 Kanji, Kotoba, Bunpou",
+                        onClick = { onOpenLearnTab(3) },
                         testTagName = "home_quick_jlpt",
                         modifier = Modifier.weight(1f)
                     )
@@ -374,19 +404,19 @@ fun HomeScreen(
                 ) {
                     SketchQuickCard(
                         icon = Icons.Outlined.MenuBook,
-                        badge = "03",
+                        badge = "05",
                         title = "JFT-Basic A2",
                         subtitle = "4 Modul Irodori",
-                        onClick = { onOpenLearnTab(2) },
+                        onClick = { onOpenLearnTab(4) },
                         testTagName = "home_quick_jft",
                         modifier = Modifier.weight(1f)
                     )
                     SketchQuickCard(
                         icon = Icons.Outlined.WorkOutline,
-                        badge = "04",
+                        badge = "06",
                         title = "SSW Kerja",
                         subtitle = "5 Bidang Tokutei Ginou",
-                        onClick = { onOpenLearnTab(3) },
+                        onClick = { onOpenLearnTab(5) },
                         testTagName = "home_quick_ssw",
                         modifier = Modifier.weight(1f)
                     )
@@ -399,7 +429,7 @@ fun HomeScreen(
                         icon = Icons.Outlined.Assignment,
                         badge = "CBT",
                         title = "Simulasi Ujian",
-                        subtitle = "JFT, SSW & JLPT",
+                        subtitle = "JFT, 5 SSW & JLPT N5–N1",
                         onClick = onOpenExamTab,
                         testTagName = "home_quick_exam",
                         modifier = Modifier.weight(1f)
@@ -407,12 +437,68 @@ fun HomeScreen(
                     SketchQuickCard(
                         icon = Icons.Outlined.SportsEsports,
                         badge = "SRS",
-                        title = "Game & Kartu",
-                        subtitle = "5 Kuis • ${studyCards.size} Kartu",
+                        title = "Flashcard & Game",
+                        subtitle = "50 Kanji • ${studyCards.size} Kartu",
                         onClick = onOpenGamesTab,
                         testTagName = "home_quick_games",
                         modifier = Modifier.weight(1f)
                     )
+                }
+                SketchCard(
+                    cornerRadius = 13.dp,
+                    shadowOffset = 2.5.dp,
+                    onClick = { onOpenCommunityTab(1) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_quick_community")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Forum,
+                                        contentDescription = "Komunitas",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Column {
+                                Text(
+                                    text = "Komunitas & Top Player XP",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Chat antar pelajar & peringkat poin tertinggi",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Buka Komunitas",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -430,28 +516,36 @@ fun HomeScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val dailySentenceRomaji = remember(dailyVocab.exampleSentenceJp) {
+                        JapaneseReadingHelper.readingForJapanese(dailyVocab.exampleSentenceJp)
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Top
                     ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = dailyVocab.japanese,
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${dailyVocab.reading}  •  ${dailyVocab.romaji}",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = MonoFontFamily,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         LevelBadge(text = dailyVocab.level)
-                        Text(
-                            text = dailyVocab.romaji,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
 
                     Text(
-                        text = dailyVocab.japanese,
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "${dailyVocab.reading}  —  ${dailyVocab.meaningId}",
+                        text = dailyVocab.meaningId,
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Surface(
@@ -462,13 +556,25 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .clickable { onSpeakJapanese(dailyVocab.exampleSentenceJp, false) }
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
                                 text = dailyVocab.exampleSentenceJp,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
+                            if (!dailySentenceRomaji.isNullOrBlank()) {
+                                Text(
+                                    text = dailySentenceRomaji,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = MonoFontFamily,
+                                        fontStyle = FontStyle.Italic
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             Text(
                                 text = dailyVocab.exampleSentenceId,
                                 style = MaterialTheme.typography.bodySmall,
@@ -507,10 +613,12 @@ fun HomeScreen(
 
             val roadmapSteps = listOf(
                 RoadmapStep("01", "Kana Master", "46 Hiragana, 46 Katakana, Dakuten & Yoon", "kana_seion" in completedLessons, 0),
-                RoadmapStep("02", "Fondasi JLPT N5–N4", "Kanji dasar, kosakata harian & pola kalimat", "jlpt_n5_core" in completedLessons, 1),
-                RoadmapStep("03", "JFT-Basic A2", "Moji-Goi, Kaiwa, Choukai & Dokkai", "jft_mod_1" in completedLessons, 2),
-                RoadmapStep("04", "SSW Tokutei Ginou", "Kaigo, Restoran, Pertanian, Pabrik & Hotel", "ssw_kaigo" in completedLessons, 3),
-                RoadmapStep("05", "JLPT N3–N1", "Menengah, bisnis & akademik tingkat lanjut", "jlpt_n3_core" in completedLessons, 1)
+                RoadmapStep("02", "Kamus Kosakata", "90+ Kosakata inti N5–N1, JFT & SSW", "kotoba_semua" in completedLessons || "kotoba_core" in completedLessons, 1),
+                RoadmapStep("03", "Percakapan (Kaiwa)", "6 Dialog harian, klinik, stasiun & kerja SSW", "kaiwa_intro" in completedLessons, 2),
+                RoadmapStep("04", "Fondasi JLPT N5–N4", "50 Kanji inti, kosakata harian & pola kalimat", "jlpt_n5_core" in completedLessons, 3),
+                RoadmapStep("05", "JFT-Basic A2", "Moji-Goi, Kaiwa, Choukai & Dokkai", "jft_mod_1" in completedLessons, 4),
+                RoadmapStep("06", "SSW Tokutei Ginou", "Kaigo, Restoran, Pertanian, Pabrik & Hotel", "ssw_kaigo" in completedLessons, 5),
+                RoadmapStep("07", "JLPT N3–N1", "Menengah, bisnis & akademik tingkat lanjut", "jlpt_n3_core" in completedLessons, 3)
             )
 
             SketchCard(

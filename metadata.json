@@ -1,5 +1,5 @@
 {
-  "name": "Nihongo Dojo",
+  "name": "Otodidak Kuasai Bahasa Jepang",
   "description": "Belajar bahasa Jepang otodidak lengkap dengan materi Kana, Kanji, JFT-Basic, SSW, JLPT N5-N1, simulasi ujian, dan game kuis.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

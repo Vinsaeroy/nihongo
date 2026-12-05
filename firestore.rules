@@ -15,6 +15,17 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isBootstrappedSuperAdmin() {
+      return isSignedIn() &&
+             request.auth.token.get('email_verified', false) == true &&
+             request.auth.token.get('email', '') in ['burndnerui@gmail.com', 'rifalos.id@gmail.com'];
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -32,6 +43,10 @@ service cloud.firestore {
       return track in ['JFT_BASIC', 'SSW', 'JLPT_N5', 'JLPT_N4', 'JLPT_N3', 'JLPT_N2', 'JLPT_N1'];
     }
 
+    function isValidRole(role) {
+      return role in ['MEMBER', 'SUPERADMIN'];
+    }
+
     function isValidUserProfile(data, userId) {
       return data.userId is string && data.userId == userId &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
@@ -42,13 +57,15 @@ service cloud.firestore {
              (data.completedLessonIds.size() == 0 || data.completedLessonIds[0] is string) &&
              data.bestQuizScore is int && data.bestQuizScore >= 0 && data.bestQuizScore <= 1000000 &&
              data.lastStudyDate is string && data.lastStudyDate.size() <= 20 &&
+             (!('role' in data) || (data.role is string && isValidRole(data.role))) &&
+             (!('muted' in data) || data.muted is bool) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
     function isValidExamType(examType) {
       return examType in [
-        'JFT_BASIC', 'SSW_KAIGO', 'SSW_FOOD', 'SSW_AGRI', 'SSW_TECH',
+        'JFT_BASIC', 'SSW_KAIGO', 'SSW_FOOD', 'SSW_AGRI', 'SSW_TECH', 'SSW_HOTEL',
         'JLPT_N5', 'JLPT_N4', 'JLPT_N3', 'JLPT_N2', 'JLPT_N1'
       ];
     }
@@ -104,10 +121,58 @@ service cloud.firestore {
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
+    function isValidLeaderboardEntry(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.targetTrack is string && isValidTargetTrack(data.targetTrack) &&
+             data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 10000000 &&
+             data.level is int && data.level >= 1 && data.level <= 200 &&
+             data.bestQuizScore is int && data.bestQuizScore >= 0 && data.bestQuizScore <= 1000000 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000 &&
+             data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 500 &&
+             data.role is string && isValidRole(data.role) &&
+             data.muted is bool &&
+             data.visibility is string && data.visibility == 'PUBLIC' &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChannel(channel) {
+      return channel in ['UMUM', 'JFT_SSW', 'JLPT', 'TANYA_SENSEI'];
+    }
+
+    function isValidCommunityMessage(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.authorLevel is int && data.authorLevel >= 1 && data.authorLevel <= 200 &&
+             data.authorRole is string && isValidRole(data.authorRole) &&
+             data.channel is string && isValidChannel(data.channel) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             data.status is string && data.status == 'ACTIVE' &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 400 &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminRecord(data, adminUid) {
+      return data.userId is string && data.userId == adminUid &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
     // --- Collection Rules ---
+
+    // 1. Private User Profiles & Personal Subcollections
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId);
-      allow list: if false;
+      allow get: if (isOwner(userId) || isSuperAdmin()) && isValidId(userId);
+      allow list: if isBootstrappedSuperAdmin();
 
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
@@ -123,22 +188,25 @@ service cloud.firestore {
                        ]) &&
                        isValidUserProfile(incoming(), userId);
 
-      allow update: if isOwner(userId) &&
+      allow update: if isSignedIn() &&
                        isValidId(userId) &&
                        isValidUserProfile(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        (
-                         // Action: Update learning progress / XP / streak / track / name
-                         incoming().diff(existing()).affectedKeys().hasOnly([
+                         // Action: Learner updates own progress / track / name (cannot alter role or muted)
+                         (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
                            'displayName', 'targetTrack', 'totalXp', 'streakDays',
                            'completedLessonIds', 'bestQuizScore', 'lastStudyDate', 'updatedAt'
-                         ])
+                         ])) ||
+                         // Action: Superadmin moderation (mute, role label, XP reward adjustment)
+                         (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'totalXp', 'role', 'muted', 'updatedAt'
+                         ]))
                        );
 
       allow delete: if isOwner(userId) && isValidId(userId);
 
-      // Subcollection: Mock Exam Attempts (immutable history once submitted; owner can create, read, delete)
       match /exam_attempts/{attemptId} {
         allow get: if isOwner(userId) && isValidId(attemptId);
         allow list: if isOwner(userId);
@@ -159,7 +227,6 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(attemptId);
       }
 
-      // Subcollection: Personal Study Flashcards & Bookmarks
       match /study_cards/{cardId} {
         allow get: if isOwner(userId) && isValidId(cardId);
         allow list: if isOwner(userId);
@@ -181,18 +248,14 @@ service cloud.firestore {
                          isValidStudyCard(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
-                         (
-                           // Action: Review or edit study card
-                           incoming().diff(existing()).affectedKeys().hasOnly([
-                             'japanese', 'reading', 'meaning', 'category',
-                             'level', 'note', 'mastered', 'reviewCount', 'updatedAt'
-                           ])
-                         );
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'japanese', 'reading', 'meaning', 'category',
+                           'level', 'note', 'mastered', 'reviewCount', 'updatedAt'
+                         ]);
 
         allow delete: if isOwner(userId) && isValidId(cardId);
       }
 
-      // Subcollection: Quiz Game Scores (immutable logs; owner can create, read, delete)
       match /game_scores/{scoreId} {
         allow get: if isOwner(userId) && isValidId(scoreId);
         allow list: if isOwner(userId);
@@ -212,6 +275,118 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isOwner(userId) && isValidId(scoreId);
       }
+    }
+
+    // 2. Public Non-PII Top Player Leaderboard
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && existing().visibility == 'PUBLIC';
+      allow list: if isSignedIn() && resource.data.visibility == 'PUBLIC';
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'targetTrack', 'totalXp', 'level',
+                         'bestQuizScore', 'streakDays', 'completedCount', 'role',
+                         'muted', 'visibility', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'targetTrack', 'totalXp', 'level',
+                         'bestQuizScore', 'streakDays', 'completedCount', 'role',
+                         'muted', 'visibility', 'updatedAt'
+                       ]) &&
+                       isValidLeaderboardEntry(incoming(), userId) &&
+                       incoming().muted == false &&
+                       (incoming().role == 'MEMBER' || isSuperAdmin());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidLeaderboardEntry(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       (
+                         // Action: Learner syncs own public stats (cannot unmute or self-promote role)
+                         (isOwner(userId) &&
+                          incoming().muted == existing().muted &&
+                          (incoming().role == existing().role || isSuperAdmin()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'targetTrack', 'totalXp', 'level',
+                            'bestQuizScore', 'streakDays', 'completedCount', 'role', 'updatedAt'
+                          ])) ||
+                         // Action: Superadmin moderation on leaderboard entry
+                         (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'totalXp', 'level', 'role', 'muted', 'updatedAt'
+                         ]))
+                       );
+
+      allow delete: if (isOwner(userId) || isSuperAdmin()) && isValidId(userId);
+    }
+
+    // 3. Community Chat Messages
+    match /community_messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) && existing().status == 'ACTIVE';
+      allow list: if isSignedIn() && resource.data.status == 'ACTIVE';
+
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().keys().hasAll([
+                         'authorId', 'authorName', 'authorLevel', 'authorRole',
+                         'channel', 'text', 'status', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'authorName', 'authorLevel', 'authorRole',
+                         'channel', 'text', 'status', 'createdAt'
+                       ]) &&
+                       isValidCommunityMessage(incoming()) &&
+                       incoming().authorId == request.auth.uid &&
+                       (incoming().authorRole == 'MEMBER' || isSuperAdmin());
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       (existing().authorId == request.auth.uid || isSuperAdmin());
+    }
+
+    // 4. Superadmin Broadcast Announcements
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId) && (existing().active == true || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.active == true || isBootstrappedSuperAdmin());
+
+      allow create: if isSuperAdmin() &&
+                       isValidId(announcementId) &&
+                       incoming().keys().hasAll([
+                         'authorId', 'authorName', 'title', 'body', 'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'authorName', 'title', 'body', 'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().authorId == request.auth.uid;
+
+      allow update: if isSuperAdmin() &&
+                       isValidId(announcementId) &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'body', 'active', 'updatedAt'
+                       ]);
+
+      allow delete: if isSuperAdmin() && isValidId(announcementId);
+    }
+
+    // 5. Trusted Superadmin Registry (Only Bootstrapped Owner can manage)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isBootstrappedSuperAdmin());
+      allow list: if isBootstrappedSuperAdmin();
+
+      allow create: if isBootstrappedSuperAdmin() &&
+                       isValidId(adminUid) &&
+                       incoming().keys().hasAll(['userId', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'grantedBy', 'createdAt']) &&
+                       isValidAdminRecord(incoming(), adminUid);
+
+      allow update: if false;
+      allow delete: if isBootstrappedSuperAdmin() && isValidId(adminUid);
     }
   }
 }

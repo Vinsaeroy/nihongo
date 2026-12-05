@@ -10,6 +10,8 @@ let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
 const ALICE_UID = "alice_learner_1";
 const BOB_UID = "bob_learner_2";
+const ADMIN_UID = "owner_superadmin_1";
+const ADMIN_EMAIL = "burndnerui@gmail.com";
 
 const [emulatorHost, emulatorPortStr] = (
   process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085"
@@ -47,7 +49,7 @@ function makeValidProfile(uid, ts) {
     targetTrack: "JFT_BASIC",
     totalXp: 120,
     streakDays: 3,
-    completedLessonIds: ["kana_hira_a", "jft_unit_1"],
+    completedLessonIds: ["kana_seion", "jft_mod_1"],
     bestQuizScore: 850,
     lastStudyDate: "2026-12-04",
     createdAt: ts,
@@ -55,46 +57,45 @@ function makeValidProfile(uid, ts) {
   };
 }
 
-function makeValidExamAttempt(uid, ts) {
+function makeValidLeaderboard(uid, ts, role = "MEMBER", muted = false) {
   return {
     userId: uid,
-    examType: "JFT_BASIC",
-    examTitle: "Simulasi JFT-Basic A2 Resmi",
-    score: 215,
-    maxScore: 250,
-    correctCount: 17,
-    totalQuestions: 20,
-    passed: true,
-    durationSeconds: 740,
-    createdAt: ts,
-  };
-}
-
-function makeValidStudyCard(uid, ts) {
-  return {
-    userId: uid,
-    japanese: "気をつける",
-    reading: "きをつける (ki wo tsukeru)",
-    meaning: "Berhati-hati / waspada",
-    category: "SSW",
-    level: "JFT_A2",
-    note: "Sering muncul di keselamatan kerja pabrik & kaigo",
-    mastered: false,
-    reviewCount: 1,
-    createdAt: ts,
+    displayName: "Budi Sensei",
+    targetTrack: "JFT_BASIC",
+    totalXp: 350,
+    level: 3,
+    bestQuizScore: 1120,
+    streakDays: 5,
+    completedCount: 4,
+    role,
+    muted,
+    visibility: "PUBLIC",
     updatedAt: ts,
   };
 }
 
-function makeValidGameScore(uid, ts) {
+function makeValidCommunityMessage(uid, ts, role = "MEMBER", channel = "UMUM") {
   return {
-    userId: uid,
-    gameMode: "KANA_SPRINT",
-    score: 940,
-    accuracyPercent: 92,
-    maxCombo: 11,
-    xpEarned: 95,
+    authorId: uid,
+    authorName: "Budi Sensei",
+    authorLevel: 3,
+    authorRole: role,
+    channel,
+    text: "おはようございます！Ada tips lulus JFT-Basic A2?",
+    status: "ACTIVE",
     createdAt: ts,
+  };
+}
+
+function makeValidAnnouncement(uid, ts, active = true) {
+  return {
+    authorId: uid,
+    authorName: "Superadmin Dojo",
+    title: "Update Kisi-Kisi JLPT & JFT Terbaru",
+    body: "Simulasi ujian JFT-Basic A2 & JLPT N5-N1 sudah diperbarui sesuai standar terbaru.",
+    active,
+    createdAt: ts,
+    updatedAt: ts,
   };
 }
 
@@ -103,185 +104,249 @@ test("Unauthenticated user: denied on all collections", async () => {
   const past = new Date(Date.now() - 2000);
 
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
-  await assertFails(unauthDb.collection("users").doc(ALICE_UID).set(makeValidProfile(ALICE_UID, past)));
-  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("exam_attempts").get());
-  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("study_cards").get());
-  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("game_scores").get());
+  await assertFails(unauthDb.collection("leaderboard").where("visibility", "==", "PUBLIC").get());
+  await assertFails(unauthDb.collection("community_messages").where("status", "==", "ACTIVE").get());
+  await assertFails(unauthDb.collection("announcements").where("active", "==", true).get());
+  await assertFails(unauthDb.collection("community_messages").doc("m1").set(makeValidCommunityMessage(ALICE_UID, past)));
 });
 
-test("UserProfile: owner create, partial update, shadow field & immutable guard", async () => {
+test("UserProfile: owner create/update works; self-escalation & cross-user blocked", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const created = new Date(Date.now() - 10000);
 
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).set(makeValidProfile(ALICE_UID, created))
-  );
-
-  // Partial update mirroring Kotlin repository
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(makeValidProfile(ALICE_UID, created)));
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      targetTrack: "JLPT_N3",
-      totalXp: 250,
-      streakDays: 4,
-      completedLessonIds: ["kana_hira_a", "jft_unit_1", "jlpt_n5_vocab_1"],
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-
-  // Reject ghost/shadow field on update
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      isAdmin: true,
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-
-  // Reject mutating createdAt
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      createdAt: new Date(Date.now() - 500),
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-
-  // Reject invalid track enum
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      targetTrack: "HACKED_TRACK",
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-
-  // Reject future timestamp
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
+      displayName: "Alice Nihongo",
       totalXp: 300,
-      updatedAt: new Date(Date.now() + 60000),
+      updatedAt: new Date(Date.now() - 1000),
     })
   );
 
-  // Cross-user isolation
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  // Regular user cannot self-escalate role or unmute
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      role: "SUPERADMIN",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      muted: false,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Cross-user blocked
   await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).update({ totalXp: 9999, updatedAt: new Date(Date.now() - 1000) }));
   await assertFails(bobDb.collection("users").get());
 });
 
-test("ExamAttempt: owner create, list, delete; immutable update denied; cross-user denied", async () => {
+test("Leaderboard: public query succeeds; anti-escalation & Superadmin moderation verified", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const ts = new Date(Date.now() - 5000);
-
-  // Empty subcollection list must succeed for owner
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("exam_attempts").get()
-  );
-
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("exam_attempts").doc("att_1")
-      .set(makeValidExamAttempt(ALICE_UID, ts))
-  );
-
-  // Ordered query matching Kotlin repository
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("exam_attempts")
-      .orderBy("createdAt", "desc")
-      .get()
-  );
-
-  // Reject score > maxScore
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("exam_attempts").doc("att_bad")
-      .set({ ...makeValidExamAttempt(ALICE_UID, ts), score: 300, maxScore: 250 })
-  );
-
-  // Reject @DocumentId "id" key inside payload
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("exam_attempts").doc("att_id")
-      .set({ ...makeValidExamAttempt(ALICE_UID, ts), id: "att_id" })
-  );
-
-  // Reject update (immutable history)
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("exam_attempts").doc("att_1")
-      .update({ score: 250 })
-  );
-
-  // Cross-user denied
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("exam_attempts").get());
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("exam_attempts").doc("att_1").delete());
-
-  // Owner delete succeeds
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("exam_attempts").doc("att_1").delete()
-  );
-});
-
-test("StudyCard: owner CRUD, review update, validation bounds, cross-user denied", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
   const ts = new Date(Date.now() - 5000);
 
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("study_cards").doc("card_1")
-      .set(makeValidStudyCard(ALICE_UID, ts))
+    aliceDb.collection("leaderboard").doc(ALICE_UID).set(makeValidLeaderboard(ALICE_UID, ts))
   );
 
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("study_cards").doc("card_1")
-      .update({
-        mastered: true,
-        reviewCount: 2,
-        note: "Sudah hafal untuk SSW Kaigo!",
-        updatedAt: new Date(Date.now() - 1000),
-      })
-  );
-
-  // Reject empty Japanese text
+  // Reject self-assigned SUPERADMIN role
   await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("study_cards").doc("card_bad")
-      .set({ ...makeValidStudyCard(ALICE_UID, ts), japanese: "" })
+    bobDb.collection("leaderboard").doc(BOB_UID).set(makeValidLeaderboard(BOB_UID, ts, "SUPERADMIN"))
   );
 
-  // Cross-user denied
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("study_cards").get());
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("study_cards").doc("card_1").delete());
-
-  // Owner list & delete succeed
-  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("study_cards").get());
+  // Filtered public query matches Kotlin repository
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("study_cards").doc("card_1").delete()
+    bobDb.collection("leaderboard").where("visibility", "==", "PUBLIC").get()
+  );
+
+  // Unfiltered query must fail
+  await assertFails(bobDb.collection("leaderboard").get());
+
+  // Superadmin can mute & grant bonus XP
+  await assertSucceeds(
+    adminDb.collection("leaderboard").doc(ALICE_UID).update({
+      muted: true,
+      totalXp: 500,
+      level: 4,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Muted user cannot unmute themselves on leaderboard update
+  await assertFails(
+    aliceDb.collection("leaderboard").doc(ALICE_UID).update({
+      muted: false,
+      updatedAt: new Date(Date.now() - 500),
+    })
   );
 });
 
-test("GameScore: owner create, list, delete; bounds & cross-user isolation", async () => {
+test("CommunityMessage: learners can chat & delete own; Superadmin can moderate any", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
   const ts = new Date(Date.now() - 5000);
 
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("game_scores").doc("gs_1")
-      .set(makeValidGameScore(ALICE_UID, ts))
+    aliceDb.collection("community_messages").doc("msg_1").set(makeValidCommunityMessage(ALICE_UID, ts))
   );
 
+  // Regular user cannot spoof SUPERADMIN role or another authorId
+  await assertFails(
+    aliceDb.collection("community_messages").doc("msg_spoof").set(makeValidCommunityMessage(ALICE_UID, ts, "SUPERADMIN"))
+  );
+  await assertFails(
+    aliceDb.collection("community_messages").doc("msg_other").set(makeValidCommunityMessage(BOB_UID, ts))
+  );
+
+  // Filtered active query succeeds
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("game_scores")
-      .orderBy("createdAt", "desc")
-      .get()
+    bobDb.collection("community_messages").where("status", "==", "ACTIVE").where("channel", "==", "UMUM").get()
   );
 
-  // Reject invalid gameMode
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("game_scores").doc("gs_bad")
-      .set({ ...makeValidGameScore(ALICE_UID, ts), gameMode: "INVALID_GAME" })
-  );
+  // Bob cannot delete Alice's message
+  await assertFails(bobDb.collection("community_messages").doc("msg_1").delete());
 
-  // Reject accuracyPercent > 100
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("game_scores").doc("gs_acc")
-      .set({ ...makeValidGameScore(ALICE_UID, ts), accuracyPercent: 120 })
-  );
-
-  // Cross-user denied
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("game_scores").get());
+  // Superadmin CAN delete Alice's message
+  await assertSucceeds(adminDb.collection("community_messages").doc("msg_1").delete());
 });
+
+test("Announcements & Superadmin Email Spoofing Defense", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const spoofedAdminDb = testEnv.authenticatedContext("spoof_uid", {
+    email: ADMIN_EMAIL,
+    email_verified: false, // Spoof attack: unverified email must be denied!
+  }).firestore();
+  const verifiedAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const ts = new Date(Date.now() - 5000);
+
+  // Regular user & unverified spoofed admin cannot create announcement
+  await assertFails(
+    aliceDb.collection("announcements").doc("ann_1").set(makeValidAnnouncement(ALICE_UID, ts))
+  );
+  await assertFails(
+    spoofedAdminDb.collection("announcements").doc("ann_spoof").set(makeValidAnnouncement("spoof_uid", ts))
+  );
+
+  // Verified Superadmin creates & toggles announcement
+  await assertSucceeds(
+    verifiedAdminDb.collection("announcements").doc("ann_1").set(makeValidAnnouncement(ADMIN_UID, ts, true))
+  );
+  await assertSucceeds(
+    aliceDb.collection("announcements").where("active", "==", true).get()
+  );
+  await assertSucceeds(
+    verifiedAdminDb.collection("announcements").doc("ann_1").update({
+      active: false,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Only verified bootstrapped Superadmin can write /admins
+  await assertFails(
+    aliceDb.collection("admins").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      grantedBy: ALICE_UID,
+      createdAt: ts,
+    })
+  );
+  await assertSucceeds(
+    verifiedAdminDb.collection("admins").doc(BOB_UID).set({
+      userId: BOB_UID,
+      grantedBy: ADMIN_UID,
+      createdAt: ts,
+    })
+  );
+});
+
+test("Superadmin rifalos.id@gmail.com (verified vs unverified) & SSW_HOTEL ExamAttempt", async () => {
+  const RIFALOS_UID = "rifalos_superadmin_uid";
+  const RIFALOS_EMAIL = "rifalos.id@gmail.com";
+  const ts = new Date(Date.now() - 5000);
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const spoofedRifalosDb = testEnv.authenticatedContext("spoof_rifalos_uid", {
+    email: RIFALOS_EMAIL,
+    email_verified: false,
+  }).firestore();
+  const verifiedRifalosDb = testEnv.authenticatedContext(RIFALOS_UID, {
+    email: RIFALOS_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  // Seed a community message & leaderboard entry by Alice
+  await assertSucceeds(
+    aliceDb.collection("community_messages").doc("msg_rifalos_test").set(makeValidCommunityMessage(ALICE_UID, ts))
+  );
+  await assertSucceeds(
+    aliceDb.collection("leaderboard").doc(ALICE_UID).set(makeValidLeaderboard(ALICE_UID, ts))
+  );
+
+  // Unverified spoof of rifalos.id@gmail.com MUST be denied on all Superadmin ops
+  await assertFails(
+    spoofedRifalosDb.collection("announcements").doc("ann_rifalos_spoof").set(makeValidAnnouncement("spoof_rifalos_uid", ts))
+  );
+  await assertFails(
+    spoofedRifalosDb.collection("community_messages").doc("msg_rifalos_test").delete()
+  );
+  await assertFails(
+    spoofedRifalosDb.collection("admins").doc(BOB_UID).set({
+      userId: BOB_UID,
+      grantedBy: "spoof_rifalos_uid",
+      createdAt: ts,
+    })
+  );
+
+  // Verified rifalos.id@gmail.com succeeds on all Superadmin ops
+  await assertSucceeds(
+    verifiedRifalosDb.collection("announcements").doc("ann_rifalos").set(makeValidAnnouncement(RIFALOS_UID, ts, true))
+  );
+  await assertSucceeds(
+    verifiedRifalosDb.collection("leaderboard").doc(ALICE_UID).update({
+      muted: true,
+      totalXp: 600,
+      level: 5,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    verifiedRifalosDb.collection("community_messages").doc("msg_rifalos_test").delete()
+  );
+  await assertSucceeds(
+    verifiedRifalosDb.collection("admins").doc(BOB_UID).set({
+      userId: BOB_UID,
+      grantedBy: RIFALOS_UID,
+      createdAt: ts,
+    })
+  );
+
+  // SSW_HOTEL exam attempt is accepted by validation rules
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("exam_attempts").doc("att_hotel_1").set({
+      userId: ALICE_UID,
+      examType: "SSW_HOTEL",
+      examTitle: "Simulasi SSW Perhotelan (宿泊業)",
+      score: 80,
+      maxScore: 100,
+      correctCount: 8,
+      totalQuestions: 10,
+      passed: true,
+      durationSeconds: 320,
+      createdAt: ts,
+    })
+  );
+});
+

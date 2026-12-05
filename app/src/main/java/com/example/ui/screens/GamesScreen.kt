@@ -59,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -121,24 +120,34 @@ fun GamesScreen(
             Tab(
                 selected = activeSubTab == 0,
                 onClick = { activeSubTab = 0 },
-                text = { Text("Arena Kuis", fontWeight = if (activeSubTab == 0) FontWeight.Bold else FontWeight.Medium) },
+                text = { Text("Arena Kuis", maxLines = 1, fontWeight = if (activeSubTab == 0) FontWeight.Bold else FontWeight.Medium) },
                 modifier = Modifier.testTag("games_subtab_quiz")
             )
             Tab(
                 selected = activeSubTab == 1,
                 onClick = { activeSubTab = 1 },
-                text = { Text("Flashcard (${studyCards.size})", fontWeight = if (activeSubTab == 1) FontWeight.Bold else FontWeight.Medium) },
+                text = { Text("Flashcard Kanji", maxLines = 1, fontWeight = if (activeSubTab == 1) FontWeight.Bold else FontWeight.Medium) },
+                modifier = Modifier.testTag("games_subtab_kanji_flashcards")
+            )
+            Tab(
+                selected = activeSubTab == 2,
+                onClick = { activeSubTab = 2 },
+                text = { Text("Kartu Saya (${studyCards.size})", maxLines = 1, fontWeight = if (activeSubTab == 2) FontWeight.Bold else FontWeight.Medium) },
                 modifier = Modifier.testTag("games_subtab_flashcards")
             )
         }
 
-        if (activeSubTab == 0) {
-            QuizHubContent(
+        when (activeSubTab) {
+            0 -> QuizHubContent(
                 gameScores = gameScores,
                 onStartGame = { activeGameMode = it }
             )
-        } else {
-            FlashcardDeckContent(
+            1 -> KanjiFlashcardSection(
+                savedCards = studyCards,
+                onSpeakJapanese = onSpeakJapanese,
+                onBookmarkKanji = onAddCustomCard
+            )
+            else -> FlashcardDeckContent(
                 cards = studyCards,
                 onSpeakJapanese = onSpeakJapanese,
                 onAddCustomCard = onAddCustomCard,
@@ -166,34 +175,24 @@ private fun QuizHubContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            val surfaceColor = MaterialTheme.colorScheme.surface
             SketchCard(
                 cornerRadius = 16.dp,
                 shadowOffset = 4.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_sketch_arena_banner_1796442550333),
-                        contentDescription = "Sketsa latihan kuis Jepang",
+                        painter = painterResource(id = R.drawable.img_sketch_desk_full_1796450686881),
+                        contentDescription = "Sketsa pensil meja belajar bahasa Jepang",
                         contentScale = ContentScale.Crop,
-                        alpha = 0.42f,
-                        modifier = Modifier.matchParentSize()
-                    )
-                    Box(
                         modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    0.0f to surfaceColor,
-                                    0.58f to surfaceColor.copy(alpha = 0.90f),
-                                    1.0f to surfaceColor.copy(alpha = 0.14f)
-                                )
-                            )
+                            .fillMaxWidth()
+                            .height(116.dp)
                     )
+                    SketchDivider()
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth(0.78f)
+                            .fillMaxWidth()
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -204,7 +203,7 @@ private fun QuizHubContent(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "5 mode kuis cepat dengan kombo XP, 3 nyawa, dan pelafalan audio Jepang.",
+                            text = "5 mode kuis dinamis anti-ulang dengan kombo XP, 3 nyawa, dan pelafalan audio Jepang.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

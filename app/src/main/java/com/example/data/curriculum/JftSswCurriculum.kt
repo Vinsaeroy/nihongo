@@ -140,7 +140,7 @@ object JftSswCurriculum {
         ),
         SswSector(
             id = "ssw_hotel",
-            code = "SSW_FOOD",
+            code = "SSW_HOTEL",
             titleId = "Shukuhaku (Perhotelan)",
             titleJp = "宿泊業・フロント",
             descriptionId = "Bahasa sopan resepsionis (Keigo), check-in/check-out, pembersihan kamar (Bed-making), dan penanganan keluhan tamu.",

@@ -16,18 +16,28 @@ class JapaneseTtsManager(context: Context) {
         private set
 
     init {
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val result = tts?.setLanguage(Locale.JAPANESE)
-                isReady = result != TextToSpeech.LANG_MISSING_DATA &&
-                    result != TextToSpeech.LANG_NOT_SUPPORTED
-                if (!isReady) {
-                    Log.w("JapaneseTTS", "Japanese TTS voice unavailable on device; falling back to default")
-                    isReady = true
+        try {
+            tts = TextToSpeech(context.applicationContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    val result = try {
+                        tts?.setLanguage(Locale.JAPANESE) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                    } catch (_: Exception) {
+                        TextToSpeech.LANG_NOT_SUPPORTED
+                    }
+                    isReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                        result != TextToSpeech.LANG_NOT_SUPPORTED
+                    if (!isReady) {
+                        Log.w("JapaneseTTS", "Japanese TTS voice unavailable on device; falling back to default")
+                        isReady = true
+                    }
+                } else {
+                    Log.w("JapaneseTTS", "TextToSpeech init failed with status=$status")
                 }
-            } else {
-                Log.w("JapaneseTTS", "TextToSpeech init failed with status=$status")
             }
+        } catch (e: Exception) {
+            Log.w("JapaneseTTS", "TextToSpeech unavailable on device: ${e.message}")
+            tts = null
+            isReady = false
         }
     }
 

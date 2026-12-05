@@ -24,11 +24,13 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.SlowMotionVideo
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -58,6 +60,7 @@ import com.example.ui.components.SketchDivider
 import com.example.ui.components.StudyActionBar
 import com.example.ui.theme.MatchaGreen
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.ToriiVermilion
 
 @Composable
 fun ConversationSection(
@@ -68,6 +71,8 @@ fun ConversationSection(
     onToggleLessonCompleted: (String) -> Unit,
     onSpeakWithRate: (String, Float) -> Unit,
     onSpeakDialogue: (List<String>, Float) -> Unit,
+    isAudioPlaying: Boolean = false,
+    onStopAudio: () -> Unit = {},
     onBookmarkItem: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit
 ) {
     val categories = listOf("Semua", "Harian", "Transportasi", "Kesehatan", "Kerja & SSW")
@@ -231,6 +236,8 @@ fun ConversationSection(
                     onToggleDone = { onToggleLessonCompleted(scenario.id) },
                     onSpeakWithRate = onSpeakWithRate,
                     onSpeakDialogue = onSpeakDialogue,
+                    isAudioPlaying = isAudioPlaying,
+                    onStopAudio = onStopAudio,
                     onBookmarkItem = onBookmarkItem
                 )
             }
@@ -249,6 +256,8 @@ private fun ConversationScenarioCard(
     onToggleDone: () -> Unit,
     onSpeakWithRate: (String, Float) -> Unit,
     onSpeakDialogue: (List<String>, Float) -> Unit,
+    isAudioPlaying: Boolean,
+    onStopAudio: () -> Unit,
     onBookmarkItem: (String, String, String, String, String, String) -> Unit
 ) {
     val dialogueLinesJp = remember(scenario.id) {
@@ -344,9 +353,20 @@ private fun ConversationScenarioCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = { onSpeakDialogue(dialogueLinesJp, speechRate) },
+                            onClick = {
+                                if (isAudioPlaying) onStopAudio()
+                                else onSpeakDialogue(dialogueLinesJp, speechRate)
+                            },
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                            colors = if (isAudioPlaying) {
+                                ButtonDefaults.buttonColors(
+                                    containerColor = ToriiVermilion,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -354,13 +374,13 @@ private fun ConversationScenarioCard(
                                 .testTag("kaiwa_play_all_${scenario.id}")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                imageVector = if (isAudioPlaying) Icons.Filled.StopCircle else Icons.AutoMirrored.Filled.VolumeUp,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Putar Dialog (${(speechRate * 100).toInt()}%)",
+                                text = if (isAudioPlaying) "Berhenti Audio" else "Putar Dialog (${(speechRate * 100).toInt()}%)",
                                 style = MaterialTheme.typography.labelLarge
                             )
                         }

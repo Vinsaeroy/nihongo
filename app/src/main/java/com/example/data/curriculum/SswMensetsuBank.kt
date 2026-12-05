@@ -22,10 +22,10 @@ data class MensetsuProfileInput(
     val familyReading: String = "かぞくは　りょうしんと　きょうだいの　ごにんかぞくで、にほんへ　いくことを　おうえんして　くれています",
     val familyRomaji: String = "kazoku wa ryoushin to kyoudai no gonin kazoku de, Nihon e iku koto wo ouen shite kurete imasu",
     val familyId: String = "Keluarga saya terdiri dari 5 orang bersama orang tua dan saudara, dan mereka semua mendukung saya bekerja ke Jepang",
-    val backgroundJp: String = "高校を卒業後、日本語と専門分野を一生懸命勉強してきました",
-    val backgroundReading: String = "こうこうを　そつぎょうご、にほんごと　せんもんぶんやを　いっしょうけんめい　べんきょうして　きました",
-    val backgroundRomaji: String = "koukou wo sotsugyougo, Nihongo to senmon bunya wo isshoukenmei benkyou shite kimashita",
-    val backgroundId: String = "Setelah lulus SMA/SMK, saya belajar bahasa Jepang dan bidang keahlian dengan tekun"
+    val backgroundJp: String = "教わったことは必ずメモを取り、同じミスを繰り返さないよう心がけています",
+    val backgroundReading: String = "おそわったことは　かならず　めもをとり、おなじ　みすを　くりかえさないよう　こころがけています",
+    val backgroundRomaji: String = "osowatta koto wa kanarazu memo wo tori, onaji misu wo kurikaesanai you kokorogakete imasu",
+    val backgroundId: String = "Saya selalu mencatat setiap hal yang diajarkan dan menjaga agar tidak mengulangi kesalahan yang sama"
 )
 
 data class MensetsuQaItem(
@@ -183,36 +183,52 @@ object SswMensetsuBank {
 
     val backgroundPresets: List<MensetsuPresetOption> = listOf(
         MensetsuPresetOption(
-            id = "b_smk",
-            labelId = "Lulusan SMA / SMK",
-            jp = "高校を卒業後、日本語と専門分野を一生懸命勉強してきました",
-            reading = "こうこうを　そつぎょうご、にほんごと　せんもんぶんやを　いっしょうけんめい　べんきょうして　きました",
-            romaji = "koukou wo sotsugyougo, Nihongo to senmon bunya wo isshoukenmei benkyou shite kimashita",
-            meaningId = "Setelah lulus SMA/SMK, saya belajar bahasa Jepang dan keahlian kerja dengan tekun"
+            id = "b_memo",
+            labelId = "Suka Mencatat & Cepat Paham",
+            jp = "教わったことは必ずメモを取り、同じミスを繰り返さないよう心がけています",
+            reading = "おそわったことは　かならず　めもをとり、おなじ　みすを　くりかえさないよう　こころがけています",
+            romaji = "osowatta koto wa kanarazu memo wo tori, onaji misu wo kurikaesanai you kokorogakete imasu",
+            meaningId = "Saya selalu mencatat setiap hal yang diajarkan agar cepat paham dan tidak mengulangi kesalahan"
         ),
         MensetsuPresetOption(
-            id = "b_work",
-            labelId = "Pengalaman Kerja 1–2 Thn",
-            jp = "インドネシアで2年間仕事をした経験があり、チームワークと時間厳守を身につけました",
-            reading = "いんどねしあで　にねんかん　しごとを　した　けいけんが　あり、ちーむわーくと　じかんげんしゅを　みにつけました",
-            romaji = "Indoneshia de ninenkan shigoto wo shita keiken ga ari, chiimuwaaku to jikan genshu wo mi ni tsukemashita",
-            meaningId = "Saya memiliki pengalaman kerja 2 tahun di Indonesia sehingga terbiasa kerja tim dan tepat waktu"
+            id = "b_punctual",
+            labelId = "Datang 10 Menit Lebih Awal",
+            jp = "普段から10分前行動を大切にし、任された仕事は最後まで丁寧にやり抜きます",
+            reading = "ふだんから　じゅっぷんまえ　こうどうを　たいせつにし、まかされた　しごとは　さいごまで　ていねいに　やりぬきます",
+            romaji = "fudan kara juppun-mae koudou wo taisetsu ni shi, makasareta shigoto wa saigo made teinei ni yarinukimasu",
+            meaningId = "Saya terbiasa hadir 10 menit lebih awal dan menyelesaikan setiap tugas dengan teliti sampai tuntas"
         ),
         MensetsuPresetOption(
-            id = "b_univ",
-            labelId = "Lulusan D3 / S1",
-            jp = "大学を卒業しており、新しい知識やマニュアルを早く覚える自信があります",
-            reading = "だいがくを　そつぎょうして　おり、あたらしい　ちしきや　まにゅあるを　はやく　おぼえる　じしんが　あります",
-            romaji = "daigaku wo sotsugyou shite ori, atarashii chishiki ya manyuaru wo hayaku oboeru jishin ga arimasu",
-            meaningId = "Saya lulusan perguruan tinggi dan percaya diri cepat memahami pengetahuan serta SOP baru"
+            id = "b_caring",
+            labelId = "Peka & Cepat Tanggap",
+            jp = "家族を手伝ってきた習慣から、周りの小さな変化に気づいてすぐ動くのが得意です",
+            reading = "かぞくを　てつだってきた　しゅうかんから、まわりの　ちいさな　へんかに　きづいて　すぐうごくのが　とくいです",
+            romaji = "kazoku wo tetsudatte kita shuukan kara, mawari no chiisana henka ni kidzuite sugu ugoku no ga tokui desu",
+            meaningId = "Karena terbiasa membantu keluarga, saya peka melihat hal kecil di sekitar dan cepat tanggap bertindak"
         ),
         MensetsuPresetOption(
-            id = "b_exjp",
-            labelId = "Eks Magang / LPK",
-            jp = "日本語学校で日本のマナーや報連相をしっかり学びました",
-            reading = "にほんごがっこうで　にほんの　まなーや　ほうれんそうを　しっかり　まなびました",
-            romaji = "Nihongo gakkou de Nihon no manaa ya hourensou wo shikkari manabimashita",
-            meaningId = "Saya telah mempelajari tata krama kerja Jepang dan Ho-Ren-So secara intensif di lembaga pelatihan"
+            id = "b_warm",
+            labelId = "Ramah & Bikin Nyaman",
+            jp = "誰とでも笑顔で会話でき、職場の雰囲気を明るく前向きにすることが得意です",
+            reading = "だれとでも　えがおで　かいわでき、しょくばの　ふんいきを　あかるく　まえむきに　することが　とくいです",
+            romaji = "dare to demo egao de kaiwa deki, shokuba no fun'iki wo akaruku maemuki ni suru koto ga tokui desu",
+            meaningId = "Saya mudah akrab dengan senyum dan senang membawa suasana kerja yang hangat serta positif"
+        ),
+        MensetsuPresetOption(
+            id = "b_stamina",
+            labelId = "Stamina Kuat & Tenang",
+            jp = "体力と健康管理に自信があり、忙しい時ほど落ち着いて正確に動くことができます",
+            reading = "たいりょくと　けんこうかんりに　じしんが　あり、いそがしいときほど　おちついて　せいかくに　うごくことが　できます",
+            romaji = "tairyoku to kenkou kanri ni jishin ga ari, isogashii toki hodo ochitsuite seikaku ni ugoku koto ga dekimasu",
+            meaningId = "Saya percaya diri pada stamina dan kesehatan, serta justru makin tenang dan akurat saat jam sibuk"
+        ),
+        MensetsuPresetOption(
+            id = "b_team",
+            labelId = "Kompak Tim & Jujur Lapor",
+            jp = "チームワークを何より大切にし、小さな疑問も早めに相談する姿勢を身につけています",
+            reading = "ちーむわーくを　なにより　たいせつにし、ちいさな　ぎもんも　はやめに　そうだんする　しせいを　みにつけています",
+            romaji = "chiimuwaaku wo nani yori taisetsu ni shi, chiisana gimon mo hayame ni soudan suru shisei wo mi ni tsukete imasu",
+            meaningId = "Saya sangat mengutamakan kerja tim dan terbiasa segera berkonsultasi meski untuk keraguan kecil"
         )
     )
 

@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Lightbulb
@@ -37,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +52,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.curriculum.MensetsuProfileInput
+import com.example.data.curriculum.MensetsuScriptGenerator
 import com.example.data.curriculum.SswMensetsuBank
 import com.example.ui.components.BookmarkFlashcardButton
 import com.example.ui.components.LevelBadge
@@ -69,6 +73,8 @@ import com.example.ui.theme.ToriiVermilion
 fun SswMensetsuSection(
     savedJapaneseSet: Set<String>,
     onSpeakJapanese: (String, Boolean) -> Unit,
+    isAudioPlaying: Boolean = false,
+    onStopAudio: () -> Unit = {},
     onBookmarkItem: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit
 ) {
     val templates = SswMensetsuBank.templates
@@ -81,6 +87,8 @@ fun SswMensetsuSection(
     var customHobbyJp by remember { mutableStateOf("") }
     var selectedFamilyIdx by remember { mutableIntStateOf(0) }
     var selectedBgIdx by remember { mutableIntStateOf(0) }
+    var variationSeed by remember { mutableLongStateOf(MensetsuScriptGenerator.createFreshSeed()) }
+    var conciseMode by remember { mutableStateOf(true) }
     var copiedLabel by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
 
@@ -120,10 +128,18 @@ fun SswMensetsuSection(
     }
 
     val active = templates[selectedIdx.coerceIn(0, templates.lastIndex)]
-    val introJp = remember(active.sectorCode, profileInput) { SswMensetsuBank.formatPersonal(active.introJp, profileInput) }
-    val introRead = remember(active.sectorCode, profileInput) { SswMensetsuBank.formatPersonal(active.introReading, profileInput) }
-    val introRom = remember(active.sectorCode, profileInput) { SswMensetsuBank.formatPersonal(active.introRomaji, profileInput) }
-    val introId = remember(active.sectorCode, profileInput) { SswMensetsuBank.formatPersonal(active.introId, profileInput) }
+    val generated = remember(active.sectorCode, profileInput, variationSeed, conciseMode) {
+        MensetsuScriptGenerator.generate(
+            template = active,
+            profile = profileInput,
+            seed = variationSeed,
+            conciseMode = conciseMode
+        )
+    }
+    val introJp = generated.intro.jp
+    val introRead = generated.intro.reading
+    val introRom = generated.intro.romaji
+    val introId = generated.intro.meaningId
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -142,6 +158,7 @@ fun SswMensetsuSection(
                         onClick = {
                             selectedIdx = idx
                             copiedLabel = null
+                            onStopAudio()
                         },
                         label = { Text(t.sectorLabel.substringBefore(" (")) },
                         colors = FilterChipDefaults.filterChipColors(
@@ -160,14 +177,14 @@ fun SswMensetsuSection(
             }
         }
 
-        // 2. Banner Strategi Lolos Mensetsu Bidang Aktif
+        // 2. Banner Strategi & Kontrol Generator Unik Ringkas
         item(key = "sector_banner_${active.sectorCode}") {
             SketchCard(
                 cornerRadius = 14.dp,
                 shadowOffset = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -175,7 +192,7 @@ fun SswMensetsuSection(
                     ) {
                         LevelBadge(text = active.sectorJp)
                         LevelBadge(
-                            text = "RATE LOLOS TINGGI",
+                            text = "VERSI UNIK ${generated.variationCode}",
                             containerColor = MatchaGreen.copy(alpha = 0.16f),
                             contentColor = MatchaGreen
                         )
@@ -190,6 +207,85 @@ fun SswMensetsuSection(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    SketchDivider()
+                    Text(
+                        text = "Gaya Naskah (Otomatis Berbeda Tiap Pengguna & Tiap Generate):",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = conciseMode,
+                            onClick = {
+                                conciseMode = true
+                                copiedLabel = null
+                                onStopAudio()
+                            },
+                            label = {
+                                Text(
+                                    "Ringkas & Berkesan (35 dtk)",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.testTag("mensetsu_mode_concise")
+                        )
+                        FilterChip(
+                            selected = !conciseMode,
+                            onClick = {
+                                conciseMode = false
+                                copiedLabel = null
+                                onStopAudio()
+                            },
+                            label = {
+                                Text(
+                                    "Lebih Detail (60 dtk)",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.testTag("mensetsu_mode_detail")
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            variationSeed = MensetsuScriptGenerator.createFreshSeed()
+                            copiedLabel = null
+                            onStopAudio()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("mensetsu_regenerate_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Generate Versi Unik Baru (${generated.variationCode})",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -326,7 +422,7 @@ fun SswMensetsuSection(
                     }
 
                     Text(
-                        text = "Pendidikan / Pengalaman (学歴・職歴):",
+                        text = "Kesan / Keunggulan Pribadi (自己PR・Nilai Jual Utama):",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -353,22 +449,32 @@ fun SswMensetsuSection(
             }
         }
 
-        // 4. Script Jikoshoukai Pembuka Lengkap (60–90 Detik)
+        // 4. Script Jikoshoukai Pembuka Ringkas/Detail & Unik
         item(key = "intro_${active.sectorCode}") {
             MensetsuScriptBlockCard(
-                badge = "1. JIKOSHOUKAI LENGKAP (60–90 DETIK)",
-                title = "Perkenalan Lengkap (Nama, Panggilan, Umur, Keluarga, Hobi & Tekad)",
+                badge = if (conciseMode) {
+                    "1. JIKOSHOUKAI RINGKAS (35 DTK) • ${generated.variationCode}"
+                } else {
+                    "1. JIKOSHOUKAI DETAIL (60 DTK) • ${generated.variationCode}"
+                },
+                title = if (conciseMode) {
+                    "Perkenalan Singkat, Sopan & Berkesan (4 Kalimat Padat)"
+                } else {
+                    "Perkenalan Lengkap (Keluarga, Latar Belakang, Hobi & Tekad)"
+                },
                 jpText = introJp,
                 readingText = introRead,
                 romajiText = introRom,
                 meaningId = introId,
-                tipText = "Tersenyumlah 2 detik sebelum berbicara, sebutkan nama panggilan 「〇〇と呼んでください」 dengan ceria, dan bungkuk sopan (~30°) di kalimat penutup 「よろしくお願いいたします」.",
+                tipText = "Tersenyumlah 2 detik sebelum berbicara, ucapkan dengan tempo stabil tanpa terburu-buru, dan bungkuk sopan (~30°) saat menutup dengan 「よろしくお願いいたします」. Tekan 'Generate Versi Unik Baru' kapan saja untuk susunan kalimat baru yang berbeda dari peserta lain.",
                 isSaved = introJp in savedJapaneseSet,
+                isAudioPlaying = isAudioPlaying,
                 onSpeakSlow = { onSpeakJapanese(introJp, true) },
                 onSpeakNormal = { onSpeakJapanese(introJp, false) },
+                onStopAudio = onStopAudio,
                 onCopy = {
                     clipboard.setText(AnnotatedString("$introJp\n\n$introRom\n\n$introId"))
-                    copiedLabel = "Naskah Jikoshoukai ${active.sectorLabel}"
+                    copiedLabel = "Naskah Jikoshoukai ${active.sectorLabel} (${generated.variationCode})"
                 },
                 onBookmark = {
                     onBookmarkItem(
@@ -386,7 +492,7 @@ fun SswMensetsuSection(
         // 5. 6 Pertanyaan Wajib Pewawancara (termasuk Hobi/Hari Libur & Target 5 Tahun)
         item(key = "qa_header_${active.sectorCode}") {
             Text(
-                text = "2. ${active.qaList.size} Pertanyaan Wajib & Jawaban Model Pewawancara",
+                text = "2. ${active.qaList.size} Pertanyaan Wajib & Jawaban Unik (${generated.variationCode})",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 4.dp)
@@ -394,10 +500,11 @@ fun SswMensetsuSection(
         }
 
         items(active.qaList, key = { it.id }) { qa ->
-            val ansJp = remember(qa.id, profileInput) { SswMensetsuBank.formatPersonal(qa.answerJp, profileInput) }
-            val ansRead = remember(qa.id, profileInput) { SswMensetsuBank.formatPersonal(qa.answerReading, profileInput) }
-            val ansRom = remember(qa.id, profileInput) { SswMensetsuBank.formatPersonal(qa.answerRomaji, profileInput) }
-            val ansId = remember(qa.id, profileInput) { SswMensetsuBank.formatPersonal(qa.answerId, profileInput) }
+            val generatedQa = generated.qaAnswers[qa.id]
+            val ansJp = generatedQa?.jp ?: SswMensetsuBank.formatPersonal(qa.answerJp, profileInput)
+            val ansRead = generatedQa?.reading ?: SswMensetsuBank.formatPersonal(qa.answerReading, profileInput)
+            val ansRom = generatedQa?.romaji ?: SswMensetsuBank.formatPersonal(qa.answerRomaji, profileInput)
+            val ansId = generatedQa?.meaningId ?: SswMensetsuBank.formatPersonal(qa.answerId, profileInput)
 
             SketchCard(
                 cornerRadius = 14.dp,
@@ -473,19 +580,40 @@ fun SswMensetsuSection(
 
                     SketchDivider()
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { onSpeakJapanese(ansJp, true) },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.height(40.dp)
-                        ) {
-                            Icon(Icons.Outlined.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text("Dengar Pelan", style = MaterialTheme.typography.labelMedium)
+                        if (isAudioPlaying) {
+                            Button(
+                                onClick = onStopAudio,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ToriiVermilion,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .testTag("mensetsu_qa_stop_${qa.id}")
+                            ) {
+                                Icon(Icons.Filled.StopCircle, contentDescription = "Berhenti putar audio", modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("Berhenti", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Button(
+                                onClick = { onSpeakJapanese(ansJp, true) },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.height(40.dp)
+                            ) {
+                                Icon(Icons.Outlined.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("Dengar Pelan", style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                         OutlinedButton(
                             onClick = { onSpeakJapanese(ansJp, false) },
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.1.dp, MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier.height(40.dp)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -499,6 +627,7 @@ fun SswMensetsuSection(
                             },
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.1.dp, MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier.height(40.dp)
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = "Salin jawaban", modifier = Modifier.size(16.dp))
@@ -510,90 +639,99 @@ fun SswMensetsuSection(
             }
         }
 
-        // 6. Dua Pilihan Gyaku-Shitsumon (Pertanyaan Balik)
+        // 6. Dua Pilihan Gyaku-Shitsumon Unik (Pertanyaan Balik)
         item(key = "reverse_1_${active.sectorCode}") {
+            val rev1 = generated.reverseQuestion1
             MensetsuScriptBlockCard(
                 badge = "3A. GYAKU-SHITSUMON (OPSI 1)",
                 title = "Saat Ditanya: 「何か質問はありますか？」",
-                jpText = active.reverseQuestionJp,
-                readingText = active.reverseQuestionReading,
-                romajiText = active.reverseQuestionRomaji,
-                meaningId = active.reverseQuestionId,
+                jpText = rev1.jp,
+                readingText = rev1.reading,
+                romajiText = rev1.romaji,
+                meaningId = rev1.meaningId,
                 tipText = "WAJIB bertanya minimal 1 pertanyaan balik! Menjawab 'tidak ada' membuat pewawancara mengira Anda kurang antusias.",
-                isSaved = active.reverseQuestionJp in savedJapaneseSet,
-                onSpeakSlow = { onSpeakJapanese(active.reverseQuestionJp, true) },
-                onSpeakNormal = { onSpeakJapanese(active.reverseQuestionJp, false) },
+                isSaved = rev1.jp in savedJapaneseSet,
+                isAudioPlaying = isAudioPlaying,
+                onSpeakSlow = { onSpeakJapanese(rev1.jp, true) },
+                onSpeakNormal = { onSpeakJapanese(rev1.jp, false) },
+                onStopAudio = onStopAudio,
                 onCopy = {
-                    clipboard.setText(AnnotatedString("${active.reverseQuestionJp}\n${active.reverseQuestionRomaji}"))
+                    clipboard.setText(AnnotatedString("${rev1.jp}\n${rev1.romaji}"))
                     copiedLabel = "Pertanyaan Balik 1"
                 },
                 onBookmark = {
                     onBookmarkItem(
-                        active.reverseQuestionJp,
-                        active.reverseQuestionRomaji,
-                        "Pertanyaan Balik 1 (${active.sectorLabel}): ${active.reverseQuestionId}",
+                        rev1.jp,
+                        rev1.romaji,
+                        "Pertanyaan Balik 1 (${active.sectorLabel}): ${rev1.meaningId}",
                         "SSW",
                         "SSW",
-                        active.reverseQuestionReading
+                        rev1.reading
                     )
                 }
             )
         }
 
         item(key = "reverse_2_${active.sectorCode}") {
+            val rev2 = generated.reverseQuestion2
             MensetsuScriptBlockCard(
                 badge = "3B. GYAKU-SHITSUMON (OPSI 2)",
                 title = "Alternatif Pertanyaan Balik Berkelas",
-                jpText = active.extraReverseQuestionJp,
-                readingText = active.extraReverseQuestionReading,
-                romajiText = active.extraReverseQuestionRomaji,
-                meaningId = active.extraReverseQuestionId,
+                jpText = rev2.jp,
+                readingText = rev2.reading,
+                romajiText = rev2.romaji,
+                meaningId = rev2.meaningId,
                 tipText = "Gunakan Opsi 2 ini jika pertanyaan Opsi 1 sudah dijelaskan oleh pewawancara sebelumnya.",
-                isSaved = active.extraReverseQuestionJp in savedJapaneseSet,
-                onSpeakSlow = { onSpeakJapanese(active.extraReverseQuestionJp, true) },
-                onSpeakNormal = { onSpeakJapanese(active.extraReverseQuestionJp, false) },
+                isSaved = rev2.jp in savedJapaneseSet,
+                isAudioPlaying = isAudioPlaying,
+                onSpeakSlow = { onSpeakJapanese(rev2.jp, true) },
+                onSpeakNormal = { onSpeakJapanese(rev2.jp, false) },
+                onStopAudio = onStopAudio,
                 onCopy = {
-                    clipboard.setText(AnnotatedString("${active.extraReverseQuestionJp}\n${active.extraReverseQuestionRomaji}"))
+                    clipboard.setText(AnnotatedString("${rev2.jp}\n${rev2.romaji}"))
                     copiedLabel = "Pertanyaan Balik 2"
                 },
                 onBookmark = {
                     onBookmarkItem(
-                        active.extraReverseQuestionJp,
-                        active.extraReverseQuestionRomaji,
-                        "Pertanyaan Balik 2 (${active.sectorLabel}): ${active.extraReverseQuestionId}",
+                        rev2.jp,
+                        rev2.romaji,
+                        "Pertanyaan Balik 2 (${active.sectorLabel}): ${rev2.meaningId}",
                         "SSW",
                         "SSW",
-                        active.extraReverseQuestionReading
+                        rev2.reading
                     )
                 }
             )
         }
 
-        // 7. Salam Penutup & Ojigi 45°
+        // 7. Salam Penutup & Ojigi 45° (Unik & Ringkas)
         item(key = "closing_${active.sectorCode}") {
+            val closing = generated.closing
             MensetsuScriptBlockCard(
                 badge = "4. SALAM PENUTUP & OJIGI 45°",
                 title = "Kesan Akhir yang Sopan & Profesional",
-                jpText = active.closingJp,
-                readingText = active.closingReading,
-                romajiText = active.closingRomaji,
-                meaningId = active.closingId,
+                jpText = closing.jp,
+                readingText = closing.reading,
+                romajiText = closing.romaji,
+                meaningId = closing.meaningId,
                 tipText = "Tunggu hingga pewawancara selesai berbicara, ucapkan salam penutup dengan senyum tulus, bungkuk sopan (~45°), dan jangan tutup Zoom duluan sebelum pewawancara menutup.",
-                isSaved = active.closingJp in savedJapaneseSet,
-                onSpeakSlow = { onSpeakJapanese(active.closingJp, true) },
-                onSpeakNormal = { onSpeakJapanese(active.closingJp, false) },
+                isSaved = closing.jp in savedJapaneseSet,
+                isAudioPlaying = isAudioPlaying,
+                onSpeakSlow = { onSpeakJapanese(closing.jp, true) },
+                onSpeakNormal = { onSpeakJapanese(closing.jp, false) },
+                onStopAudio = onStopAudio,
                 onCopy = {
-                    clipboard.setText(AnnotatedString("${active.closingJp}\n${active.closingRomaji}"))
+                    clipboard.setText(AnnotatedString("${closing.jp}\n${closing.romaji}"))
                     copiedLabel = "Salam Penutup"
                 },
                 onBookmark = {
                     onBookmarkItem(
-                        active.closingJp,
-                        active.closingRomaji,
-                        "Penutup Mensetsu ${active.sectorLabel}: ${active.closingId}",
+                        closing.jp,
+                        closing.romaji,
+                        "Penutup Mensetsu ${active.sectorLabel}: ${closing.meaningId}",
                         "SSW",
                         "SSW",
-                        active.closingReading
+                        closing.reading
                     )
                 }
             )
@@ -649,8 +787,10 @@ private fun MensetsuScriptBlockCard(
     meaningId: String,
     tipText: String,
     isSaved: Boolean,
+    isAudioPlaying: Boolean,
     onSpeakSlow: () -> Unit,
     onSpeakNormal: () -> Unit,
+    onStopAudio: () -> Unit,
     onCopy: () -> Unit,
     onBookmark: () -> Unit
 ) {
@@ -703,23 +843,44 @@ private fun MensetsuScriptBlockCard(
             }
             SketchDivider()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onSpeakSlow,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier.height(40.dp)
-                ) {
-                    Icon(Icons.Outlined.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Putar Pelan", style = MaterialTheme.typography.labelMedium)
+                if (isAudioPlaying) {
+                    Button(
+                        onClick = onStopAudio,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ToriiVermilion,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .height(40.dp)
+                            .testTag("mensetsu_block_stop_audio_btn")
+                    ) {
+                        Icon(Icons.Filled.StopCircle, contentDescription = "Berhenti putar audio", modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Berhenti", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Button(
+                        onClick = onSpeakSlow,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Icon(Icons.Outlined.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Putar Pelan", style = MaterialTheme.typography.labelMedium)
+                    }
                 }
                 OutlinedButton(
                     onClick = onSpeakNormal,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.1.dp, MaterialTheme.colorScheme.outline),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier.height(40.dp)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -730,6 +891,7 @@ private fun MensetsuScriptBlockCard(
                     onClick = onCopy,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.1.dp, MaterialTheme.colorScheme.outline),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier.height(40.dp)
                 ) {
                     Icon(Icons.Outlined.ContentCopy, contentDescription = "Salin naskah", modifier = Modifier.size(16.dp))

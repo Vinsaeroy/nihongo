@@ -5,6 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,12 +17,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,8 +37,10 @@ import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Forum
@@ -39,6 +48,8 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -107,6 +118,7 @@ import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SuperadminScreen
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.NihongoDojoTheme
+import com.example.ui.theme.ToriiVermilion
 import com.example.data.curriculum.JlptCurriculum
 import com.example.data.curriculum.KotobaBank
 import com.example.util.DriveRomanizationMap
@@ -386,6 +398,7 @@ private fun DojoShellUi(
     val onStopAudio: () -> Unit = remember(ttsManager) {
         { ttsManager.stop() }
     }
+    val isAudioPlaying by ttsManager.isSpeaking.collectAsStateWithLifecycle()
     val onPlayCorrect: (Int) -> Unit = remember(soundManager) {
         { combo -> soundManager.playCorrect(combo) }
     }
@@ -506,6 +519,72 @@ private fun DojoShellUi(
                     SketchDivider(
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                     )
+                    AnimatedVisibility(
+                        visible = isAudioPlaying,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Surface(
+                            color = ToriiVermilion.copy(alpha = 0.12f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("global_audio_playing_bar")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.GraphicEq,
+                                        contentDescription = null,
+                                        tint = ToriiVermilion,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = "Audio Jepang sedang diputar...",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = onStopAudio,
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = ToriiVermilion,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .height(40.dp)
+                                        .testTag("global_stop_audio_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.StopCircle,
+                                        contentDescription = "Berhenti putar audio",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Berhenti",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             },
             bottomBar = {
@@ -699,6 +778,8 @@ private fun DojoShellUi(
                                     onSpeakJapanese = onSpeakJapanese,
                                     onSpeakWithRate = onSpeakWithRate,
                                     onSpeakDialogue = onSpeakDialogue,
+                                    isAudioPlaying = isAudioPlaying,
+                                    onStopAudio = onStopAudio,
                                     onBookmarkItem = onBookmarkItem,
                                     onPlayCorrect = onPlayCorrect,
                                     onPlayWrong = onPlayWrong,

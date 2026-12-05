@@ -95,6 +95,8 @@ fun LearnScreen(
     onSpeakDialogue: (List<String>, Float) -> Unit = { lines, rate ->
         onSpeakJapanese(lines.joinToString("。"), rate < 0.8f)
     },
+    isAudioPlaying: Boolean = false,
+    onStopAudio: () -> Unit = {},
     onBookmarkItem: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit,
     onPlayCorrect: (Int) -> Unit = {},
     onPlayWrong: () -> Unit = {},
@@ -257,6 +259,8 @@ fun LearnScreen(
                 onToggleLessonCompleted = onToggleLessonCompleted,
                 onSpeakWithRate = onSpeakWithRate,
                 onSpeakDialogue = onSpeakDialogue,
+                isAudioPlaying = isAudioPlaying,
+                onStopAudio = onStopAudio,
                 onBookmarkItem = onBookmarkItem
             )
             4 -> JftBasicSection(
@@ -281,6 +285,8 @@ fun LearnScreen(
             else -> SswMensetsuSection(
                 savedJapaneseSet = savedJapaneseSet,
                 onSpeakJapanese = onSpeakJapanese,
+                isAudioPlaying = isAudioPlaying,
+                onStopAudio = onStopAudio,
                 onBookmarkItem = onBookmarkItem
             )
         }

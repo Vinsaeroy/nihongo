@@ -25,8 +25,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
@@ -69,12 +72,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.curriculum.KotobaBank
 import com.example.data.curriculum.QuizGameBank
 import com.example.data.model.GameScore
 import com.example.data.model.QuizGameMode
@@ -94,6 +101,9 @@ import com.example.ui.theme.KintsugiGold
 import com.example.ui.theme.MatchaGreen
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ToriiVermilion
+import com.example.util.JapaneseImeConverter
+import com.example.util.JapaneseInputMode
+import com.example.util.JapaneseReadingHelper
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -950,44 +960,200 @@ private fun AddFlashcardDialog(
     onDismiss: () -> Unit,
     onSave: (japanese: String, reading: String, meaning: String, level: String, note: String) -> Unit
 ) {
-    var japanese by remember { mutableStateOf("") }
+    var inputMode by remember { mutableStateOf(JapaneseInputMode.HIRAGANA) }
+    var japaneseField by remember { mutableStateOf(TextFieldValue("")) }
     var reading by remember { mutableStateOf("") }
+    var readingManuallyEdited by remember { mutableStateOf(false) }
     var meaning by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var selectedLevel by remember { mutableStateOf("JFT_A2") }
+
+    val japaneseText = japaneseField.text
+    val finalizedPreview = remember(japaneseText, inputMode) {
+        JapaneseImeConverter.finalizeInput(japaneseText, inputMode)
+    }
+
+    // Saran Kanji/Kosakata otomatis dari kamus lokal saat pengguna mengetik Kana/Romaji
+    val kanjiSuggestions = remember(finalizedPreview) {
+        val q = finalizedPreview.trim()
+        if (q.length < 2) emptyList()
+        else {
+            val qHira = JapaneseImeConverter.katakanaToHiragana(q)
+            val qLower = q.lowercase()
+            KotobaBank.allVocab
+                .asSequence()
+                .filter { v ->
+                    v.japanese != q && (
+                        v.reading.startsWith(qHira) ||
+                            v.japanese.startsWith(q) ||
+                            v.romaji.lowercase().startsWith(qLower)
+                        )
+                }
+                .take(5)
+                .toList()
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Buat Flashcard Baru") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Pemilih mode ketik otomatis huruf Jepang (default: Hiragana)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    JapaneseInputMode.entries.forEach { mode ->
+                        val isSelected = inputMode == mode
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                if (inputMode != mode) {
+                                    // Finalisasi huruf 'n' tertunda sebelum pindah mode
+                                    val flushed = JapaneseImeConverter.finalizeInput(japaneseField.text, inputMode)
+                                    japaneseField = TextFieldValue(
+                                        text = flushed,
+                                        selection = TextRange(flushed.length)
+                                    )
+                                    inputMode = mode
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = "${mode.badge} ${mode.label}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("flashcard_mode_${mode.name.lowercase()}")
+                        )
+                    }
+                }
+
                 OutlinedTextField(
-                    value = japanese,
-                    onValueChange = { japanese = it.take(120) },
-                    label = { Text("Kata / Kalimat Jepang *") },
+                    value = japaneseField,
+                    onValueChange = { incoming ->
+                        val converted = JapaneseImeConverter.convertTextFieldValue(
+                            value = incoming,
+                            mode = inputMode,
+                            maxLength = 120
+                        )
+                        japaneseField = converted
+                        if (!readingManuallyEdited && inputMode != JapaneseInputMode.DIRECT) {
+                            val clean = JapaneseImeConverter.finalizeInput(converted.text, inputMode)
+                            reading = if (clean.isBlank()) {
+                                ""
+                            } else {
+                                JapaneseReadingHelper.readingForJapanese(clean)
+                                    ?: JapaneseReadingHelper.kanaToRomaji(clean)
+                            }
+                        }
+                    },
+                    label = {
+                        Text(
+                            when (inputMode) {
+                                JapaneseInputMode.HIRAGANA -> "Kata / Kalimat Jepang * (ketik romaji → あ)"
+                                JapaneseInputMode.KATAKANA -> "Kata / Kalimat Jepang * (ketik romaji → ア)"
+                                JapaneseInputMode.DIRECT -> "Kata / Kalimat Jepang *"
+                            }
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            when (inputMode) {
+                                JapaneseInputMode.HIRAGANA -> "Contoh ketik: arigatou → ありがとう"
+                                JapaneseInputMode.KATAKANA -> "Contoh ketik: ko-hi- → コーヒー"
+                                JapaneseInputMode.DIRECT -> "Ketik atau tempel Kanji / Kana"
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
+                    supportingText = {
+                        if (inputMode != JapaneseInputMode.DIRECT) {
+                            Text(
+                                text = "Otomatis jadi ${inputMode.label}. Ketik 'nn' untuk ${if (inputMode == JapaneseInputMode.KATAKANA) "ン" else "ん"}, '-' untuk ー.",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = inputMode == JapaneseInputMode.DIRECT,
+                        capitalization = KeyboardCapitalization.None
+                    ),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("flashcard_input_japanese")
                 )
+
+                // Saran Kanji/Kosakata cepat (ketuk untuk langsung isi Kanji + cara baca + arti)
+                if (kanjiSuggestions.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(kanjiSuggestions, key = { it.id }) { suggestion ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    japaneseField = TextFieldValue(
+                                        text = suggestion.japanese,
+                                        selection = TextRange(suggestion.japanese.length)
+                                    )
+                                    reading = "${suggestion.reading} (${suggestion.romaji})"
+                                    readingManuallyEdited = true
+                                    if (meaning.isBlank()) {
+                                        meaning = suggestion.meaningId
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = "${suggestion.japanese} (${suggestion.reading})",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                modifier = Modifier.testTag("flashcard_suggest_${suggestion.id}")
+                            )
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = reading,
-                    onValueChange = { reading = it.take(120) },
+                    onValueChange = {
+                        reading = it.take(120)
+                        readingManuallyEdited = it.isNotBlank()
+                    },
                     label = { Text("Cara Baca (Hiragana / Romaji)") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("flashcard_input_reading")
                 )
                 OutlinedTextField(
                     value = meaning,
                     onValueChange = { meaning = it.take(200) },
                     label = { Text("Arti Bahasa Indonesia *") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("flashcard_input_meaning")
                 )
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it.take(400) },
                     label = { Text("Catatan / Contoh Kalimat") },
                     maxLines = 2,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("flashcard_input_note")
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(listOf("JFT_A2", "SSW", "N5", "N4", "N3", "N2", "N1")) { lvl ->
@@ -1002,8 +1168,16 @@ private fun AddFlashcardDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(japanese, reading, meaning, selectedLevel, note) },
-                enabled = japanese.isNotBlank() && meaning.isNotBlank()
+                onClick = {
+                    val finalJp = JapaneseImeConverter.finalizeInput(japaneseField.text, inputMode)
+                    val finalReading = reading.trim().ifBlank {
+                        JapaneseReadingHelper.readingForJapanese(finalJp)
+                            ?: JapaneseReadingHelper.kanaToRomaji(finalJp)
+                    }
+                    onSave(finalJp, finalReading, meaning.trim(), selectedLevel, note.trim())
+                },
+                enabled = finalizedPreview.isNotBlank() && meaning.isNotBlank(),
+                modifier = Modifier.testTag("flashcard_save_button")
             ) {
                 Text("Simpan")
             }

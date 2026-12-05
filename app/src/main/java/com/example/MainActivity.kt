@@ -107,6 +107,9 @@ import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SuperadminScreen
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.NihongoDojoTheme
+import com.example.data.curriculum.JlptCurriculum
+import com.example.data.curriculum.KotobaBank
+import com.example.util.DriveRomanizationMap
 import com.example.util.DojoSoundManager
 import com.example.util.JapaneseTtsManager
 import com.example.util.PendingAttachment
@@ -116,6 +119,8 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -358,6 +363,40 @@ private fun DojoShellUi(
     }
     LaunchedEffect(soundFxEnabled) {
         soundManager.setEnabled(soundFxEnabled)
+    }
+    // Pre-warm lazy curriculum & romanization banks off the main thread so tab switches and scrolling never stall
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.Default) {
+            KotobaBank.allVocab.size
+            JlptCurriculum.kanjiList.size
+            JlptCurriculum.grammarList.size
+            DriveRomanizationMap.entries.size
+        }
+    }
+
+    val onSpeakJapanese: (String, Boolean) -> Unit = remember(ttsManager) {
+        { jp, slow -> ttsManager.speak(jp, slow) }
+    }
+    val onSpeakWithRate: (String, Float) -> Unit = remember(ttsManager) {
+        { jp, rate -> ttsManager.speakWithRate(jp, rate) }
+    }
+    val onSpeakDialogue: (List<String>, Float) -> Unit = remember(ttsManager) {
+        { lines, rate -> ttsManager.speakDialogueLines(lines, rate) }
+    }
+    val onStopAudio: () -> Unit = remember(ttsManager) {
+        { ttsManager.stop() }
+    }
+    val onPlayCorrect: (Int) -> Unit = remember(soundManager) {
+        { combo -> soundManager.playCorrect(combo) }
+    }
+    val onPlayWrong: () -> Unit = remember(soundManager) {
+        { soundManager.playWrong() }
+    }
+    val onPlayVictory: () -> Unit = remember(soundManager) {
+        { soundManager.playVictory() }
+    }
+    val onPlayStrokeChime: () -> Unit = remember(soundManager) {
+        { soundManager.playStrokeChime() }
     }
 
     var currentTabIdx by rememberSaveable { mutableIntStateOf(0) }
@@ -636,7 +675,7 @@ private fun DojoShellUi(
                                     examAttempts = examAttempts,
                                     studyCards = studyCards,
                                     onSelectTrack = onSelectTrack,
-                                    onSpeakJapanese = { jp, slow -> ttsManager.speak(jp, slow) },
+                                    onSpeakJapanese = onSpeakJapanese,
                                     onBookmarkVocab = onBookmarkItem,
                                     onOpenLearnTab = { tabIdx ->
                                         learnTabIndex = tabIdx
@@ -657,37 +696,37 @@ private fun DojoShellUi(
                                     completedLessonIds = profile?.completedLessonIds.orEmpty(),
                                     savedCards = studyCards,
                                     onToggleLessonCompleted = onToggleLessonCompleted,
-                                    onSpeakJapanese = { jp, slow -> ttsManager.speak(jp, slow) },
-                                    onSpeakWithRate = { jp, rate -> ttsManager.speakWithRate(jp, rate) },
-                                    onSpeakDialogue = { lines, rate -> ttsManager.speakDialogueLines(lines, rate) },
+                                    onSpeakJapanese = onSpeakJapanese,
+                                    onSpeakWithRate = onSpeakWithRate,
+                                    onSpeakDialogue = onSpeakDialogue,
                                     onBookmarkItem = onBookmarkItem,
-                                    onPlayCorrect = { combo -> soundManager.playCorrect(combo) },
-                                    onPlayWrong = { soundManager.playWrong() },
-                                    onPlayStrokeChime = { soundManager.playStrokeChime() }
+                                    onPlayCorrect = onPlayCorrect,
+                                    onPlayWrong = onPlayWrong,
+                                    onPlayStrokeChime = onPlayStrokeChime
                                 )
 
                                 DojoDestination.EXAM -> ExamScreen(
                                     examAttempts = examAttempts,
-                                    onSpeakJapanese = { jp, slow -> ttsManager.speak(jp, slow) },
-                                    onStopAudio = { ttsManager.stop() },
+                                    onSpeakJapanese = onSpeakJapanese,
+                                    onStopAudio = onStopAudio,
                                     onSaveExamAttempt = onSaveExamAttempt,
-                                    onPlayCorrect = { combo -> soundManager.playCorrect(combo) },
-                                    onPlayWrong = { soundManager.playWrong() },
-                                    onPlayVictory = { soundManager.playVictory() }
+                                    onPlayCorrect = onPlayCorrect,
+                                    onPlayWrong = onPlayWrong,
+                                    onPlayVictory = onPlayVictory
                                 )
 
                                 DojoDestination.GAMES -> GamesScreen(
                                     studyCards = studyCards,
                                     gameScores = gameScores,
-                                    onSpeakJapanese = { jp, slow -> ttsManager.speak(jp, slow) },
+                                    onSpeakJapanese = onSpeakJapanese,
                                     onSaveGameScore = onSaveGameScore,
                                     onAddCustomCard = onBookmarkItem,
                                     onReviewCard = onReviewCard,
                                     onDeleteCard = onDeleteCard,
-                                    onPlayCorrect = { combo -> soundManager.playCorrect(combo) },
-                                    onPlayWrong = { soundManager.playWrong() },
-                                    onPlayVictory = { soundManager.playVictory() },
-                                    onPlayStrokeChime = { soundManager.playStrokeChime() }
+                                    onPlayCorrect = onPlayCorrect,
+                                    onPlayWrong = onPlayWrong,
+                                    onPlayVictory = onPlayVictory,
+                                    onPlayStrokeChime = onPlayStrokeChime
                                 )
 
                                 DojoDestination.COMMUNITY -> CommunityScreen(
@@ -704,7 +743,7 @@ private fun DojoShellUi(
                                     leaderboard = leaderboard,
                                     onSendMessage = onSendCommunityMessage,
                                     onDeleteMessage = onDeleteCommunityMessage,
-                                    onSpeakJapanese = { jp, slow -> ttsManager.speak(jp, slow) },
+                                    onSpeakJapanese = onSpeakJapanese,
                                     onOpenSuperadmin = { overlayScreenName = OverlayScreen.SUPERADMIN.name },
                                     onRequireLogin = {
                                         ttsManager.stop()

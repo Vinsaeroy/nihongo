@@ -1,6 +1,7 @@
 package com.example.data.model
 
 import androidx.annotation.Keep
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -47,6 +48,7 @@ enum class CommunityChannel(val code: String, val label: String) {
     }
 }
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class UserProfile(
@@ -65,6 +67,7 @@ data class UserProfile(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class ExamAttempt(
@@ -81,6 +84,7 @@ data class ExamAttempt(
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class StudyCard(
@@ -98,6 +102,7 @@ data class StudyCard(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class GameScore(
@@ -111,6 +116,7 @@ data class GameScore(
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class LeaderboardEntry(
@@ -129,6 +135,7 @@ data class LeaderboardEntry(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class CommunityMessage(
@@ -148,6 +155,7 @@ data class CommunityMessage(
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class CommunityAnnouncement(

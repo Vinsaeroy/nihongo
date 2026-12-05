@@ -74,6 +74,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -890,14 +891,21 @@ private fun ChatMessageBubble(
                     }
                 }
 
-                // Inline Attachment (IMAGE / PDF / FILE)
+                // Inline Attachment (IMAGE / PDF / FILE) — decoded off the UI thread
                 if (msg.attachmentType == "IMAGE" && msg.attachmentData.isNotBlank()) {
-                    val bitmap = remember(msg.id, msg.attachmentData) {
-                        ChatAttachmentHelper.decodeBitmap(msg.attachmentData)
+                    val bitmap by produceState<android.graphics.Bitmap?>(
+                        initialValue = null,
+                        key1 = msg.id,
+                        key2 = msg.attachmentData
+                    ) {
+                        value = withContext(Dispatchers.Default) {
+                            ChatAttachmentHelper.decodeBitmap(msg.attachmentData)
+                        }
                     }
-                    if (bitmap != null) {
+                    val loadedBitmap = bitmap
+                    if (loadedBitmap != null) {
                         Image(
-                            bitmap = bitmap.asImageBitmap(),
+                            bitmap = loadedBitmap.asImageBitmap(),
                             contentDescription = msg.attachmentName.ifBlank { "Gambar dibagikan" },
                             contentScale = ContentScale.Crop,
                             modifier = Modifier

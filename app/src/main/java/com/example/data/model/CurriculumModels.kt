@@ -1,5 +1,7 @@
 package com.example.data.model
 
+import androidx.compose.runtime.Immutable
+
 enum class StudyTrack(
     val code: String,
     val label: String,
@@ -19,6 +21,7 @@ enum class StudyTrack(
     }
 }
 
+@Immutable
 data class KanaChar(
     val id: String,
     val hiragana: String,
@@ -28,6 +31,7 @@ data class KanaChar(
     val mnemonic: String
 )
 
+@Immutable
 data class KanjiEntry(
     val id: String,
     val character: String,
@@ -41,6 +45,7 @@ data class KanjiEntry(
     val strokes: Int
 )
 
+@Immutable
 data class VocabEntry(
     val id: String,
     val japanese: String,
@@ -53,6 +58,7 @@ data class VocabEntry(
     val exampleSentenceId: String
 )
 
+@Immutable
 data class GrammarEntry(
     val id: String,
     val pattern: String,
@@ -65,6 +71,7 @@ data class GrammarEntry(
     val exampleId: String
 )
 
+@Immutable
 data class JftModule(
     val id: String,
     val title: String,
@@ -75,6 +82,7 @@ data class JftModule(
     val tipsId: String
 )
 
+@Immutable
 data class SswSector(
     val id: String,
     val code: String,
@@ -86,6 +94,7 @@ data class SswSector(
     val safetyPhrases: List<Pair<String, String>>
 )
 
+@Immutable
 data class ExamSectionRule(
     val code: String,
     val label: String,
@@ -93,6 +102,7 @@ data class ExamSectionRule(
     val passingScore: Int
 )
 
+@Immutable
 data class ExamQuestion(
     val id: String,
     val section: String,
@@ -106,6 +116,7 @@ data class ExamQuestion(
     val subTypeLabel: String = ""
 )
 
+@Immutable
 data class ExamBlueprint(
     val examType: String,
     val title: String,
@@ -140,6 +151,7 @@ enum class QuizGameMode(
     }
 }
 
+@Immutable
 data class QuizPrompt(
     val id: String,
     val headlineJp: String,

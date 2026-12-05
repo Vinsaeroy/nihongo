@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,7 +76,19 @@ fun KanjiFlashcardSection(
     onBookmarkKanji: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit,
     onPlayStrokeChime: () -> Unit = {}
 ) {
-    val levelFilters = listOf("SEMUA", "N5", "N4", "N3", "N2", "N1")
+    val levelFilters = remember { listOf("SEMUA", "N5", "N4", "N3", "N2", "N1") }
+    val levelCounts = remember {
+        val all = JlptCurriculum.kanjiList
+        buildMap {
+            put("SEMUA", all.size)
+            all.groupingBy { it.level }.eachCount().forEach { (k, v) -> put(k, v) }
+        }
+    }
+    val romajiHintById = remember {
+        JlptCurriculum.kanjiList.associate { k ->
+            k.id to JapaneseReadingHelper.kanaToRomaji(k.onyomi).substringBefore(" / ")
+        }
+    }
     var selectedLevel by rememberSaveable { mutableStateOf("SEMUA") }
     var shuffleSeed by rememberSaveable { mutableIntStateOf(0) }
     var activeIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -91,6 +105,9 @@ fun KanjiFlashcardSection(
         }
         if (shuffleSeed == 0) base else base.shuffled(kotlin.random.Random(shuffleSeed))
     }
+    val deckRows = remember(deck) { deck.chunked(4) }
+    val indexById = remember(deck) { deck.withIndex().associate { (i, k) -> k.id to i } }
+    val cellShape = remember { RoundedCornerShape(10.dp) }
 
     val safeIdx = if (deck.isEmpty()) 0 else activeIndex.coerceIn(0, deck.lastIndex)
     val masteredInDeck = remember(deck, masteredIds) { deck.count { it.id in masteredIds } }
@@ -114,9 +131,8 @@ fun KanjiFlashcardSection(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    items(levelFilters) { lvl ->
-                        val count = if (lvl == "SEMUA") JlptCurriculum.kanjiList.size
-                        else JlptCurriculum.kanjiList.count { it.level == lvl }
+                    items(levelFilters, key = { it }) { lvl ->
+                        val count = levelCounts[lvl] ?: 0
                         FilterChip(
                             selected = selectedLevel == lvl,
                             onClick = {
@@ -199,13 +215,13 @@ fun KanjiFlashcardSection(
         // Main Interactive Flip Card
         if (deck.isNotEmpty()) {
             val activeKanji = deck[safeIdx]
-            val onyomiRomaji = JapaneseReadingHelper.kanaToRomaji(activeKanji.onyomi)
-            val kunyomiRomaji = JapaneseReadingHelper.kanaToRomaji(activeKanji.kunyomi)
-            val exampleRomaji = JapaneseReadingHelper.kanaToRomaji(activeKanji.exampleReading)
             val isSaved = activeKanji.character in savedJapaneseSet
             val isMastered = activeKanji.id in masteredIds
 
-            item {
+            item(key = "active_kanji_card", contentType = "active_kanji") {
+                val onyomiRomaji = remember(activeKanji.onyomi) { JapaneseReadingHelper.kanaToRomaji(activeKanji.onyomi) }
+                val kunyomiRomaji = remember(activeKanji.kunyomi) { JapaneseReadingHelper.kanaToRomaji(activeKanji.kunyomi) }
+                val exampleRomaji = remember(activeKanji.exampleReading) { JapaneseReadingHelper.kanaToRomaji(activeKanji.exampleReading) }
                 SketchCard(
                     cornerRadius = 16.dp,
                     shadowOffset = 4.dp,
@@ -431,71 +447,70 @@ fun KanjiFlashcardSection(
             )
         }
 
-        val rows = deck.chunked(4)
-        items(rows) { rowKanji ->
+        items(
+            items = deckRows,
+            key = { row -> row.first().id },
+            contentType = { "kanji_grid_row" }
+        ) { rowKanji ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rowKanji.forEach { kanji ->
-                    val idxInDeck = deck.indexOfFirst { it.id == kanji.id }
+                    val idxInDeck = indexById[kanji.id] ?: -1
                     val isCurrent = idxInDeck == safeIdx
                     val isDone = kanji.id in masteredIds
-                    val romajiHint = JapaneseReadingHelper.kanaToRomaji(kanji.onyomi).substringBefore(" / ")
+                    val romajiHint = romajiHintById[kanji.id].orEmpty()
+                    val cellBg = when {
+                        isCurrent -> MaterialTheme.colorScheme.primary
+                        isDone -> MatchaGreen.copy(alpha = 0.16f)
+                        else -> MaterialTheme.colorScheme.surface
+                    }
+                    val cellFg = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                    val borderWidth = if (isCurrent) 1.6.dp else 1.1.dp
+                    val borderColor = if (isDone && !isCurrent) MatchaGreen else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
 
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = when {
-                            isCurrent -> MaterialTheme.colorScheme.primary
-                            isDone -> MatchaGreen.copy(alpha = 0.16f)
-                            else -> MaterialTheme.colorScheme.surface
-                        },
-                        contentColor = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(
-                            width = if (isCurrent) 1.6.dp else 1.1.dp,
-                            color = if (isDone && !isCurrent) MatchaGreen else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
-                        ),
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                         modifier = Modifier
                             .weight(1f)
                             .height(74.dp)
+                            .clip(cellShape)
+                            .background(cellBg)
+                            .border(borderWidth, borderColor, cellShape)
                             .clickable {
                                 if (idxInDeck >= 0) {
                                     activeIndex = idxInDeck
                                     isFlipped = false
                                 }
                             }
+                            .padding(horizontal = 4.dp)
                             .testTag("kanji_fc_cell_${kanji.id}")
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 4.dp)
-                        ) {
-                            Text(
-                                text = kanji.character,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = romajiHint,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = MonoFontFamily,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = kanji.level,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                color = if (isCurrent) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = kanji.character,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = cellFg
+                        )
+                        Text(
+                            text = romajiHint,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = MonoFontFamily,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = kanji.level,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            color = if (isCurrent) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 repeat(4 - rowKanji.size) {

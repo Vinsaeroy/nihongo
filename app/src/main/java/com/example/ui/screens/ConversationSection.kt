@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -210,7 +212,11 @@ fun ConversationSection(
                 )
             }
         } else {
-            items(filteredScenarios, key = { it.id }) { scenario ->
+            items(
+                items = filteredScenarios,
+                key = { it.id },
+                contentType = { "conversation_scenario" }
+            ) { scenario ->
                 val isExpanded = expandedScenarioId == scenario.id || q.isNotEmpty()
                 val isDone = scenario.id in completedLessonIds
                 ConversationScenarioCard(
@@ -472,27 +478,26 @@ private fun DialogueTurnBubble(
         line.speaker.equals("Perawat", ignoreCase = true) ||
         line.speaker.equals("Staf Hotel", ignoreCase = true)
 
-    Surface(
-        color = if (isUserSpeaker) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        },
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isUserSpeaker) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-            } else {
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-            }
-        ),
-        modifier = Modifier.fillMaxWidth()
+    val bubbleShape = remember { RoundedCornerShape(12.dp) }
+    val bubbleBg = if (isUserSpeaker) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    }
+    val bubbleBorder = if (isUserSpeaker) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(bubbleBg, bubbleShape)
+            .border(1.dp, bubbleBorder, bubbleShape)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
             LevelBadge(
                 text = line.speaker,
                 containerColor = if (isUserSpeaker) {
@@ -542,6 +547,5 @@ private fun DialogueTurnBubble(
                 onBookmark = onBookmark,
                 tagPrefix = tagPrefix
             )
-        }
     }
 }

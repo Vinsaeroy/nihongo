@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -669,15 +670,17 @@ fun HomeScreen(
             )
             Spacer(modifier = Modifier.height(10.dp))
 
-            val roadmapSteps = listOf(
-                RoadmapStep("01", "Huruf Kana (Pondasi)", "46 Hiragana, 46 Katakana, Dakuten & Yoon", "kana_seion" in completedLessons, 0),
-                RoadmapStep("02", "Kosakata Dasar (Kotoba)", "${KotobaBank.allVocab.size}+ Kata inti N5–N1, JFT & SSW", "kotoba_semua" in completedLessons || "kotoba_core" in completedLessons, 1),
-                RoadmapStep("03", "JLPT N5–N1 (Kanji & Bunpou)", "${JlptCurriculum.kanjiList.size} Kanji & ${JlptCurriculum.grammarList.size} pola tata bahasa bertahap", "jlpt_n5_core" in completedLessons, 2),
-                RoadmapStep("04", "Percakapan Pelan (Kaiwa)", "${ConversationBank.scenarios.size} Dialog harian & kerja dengan audio pelan berjeda", "kaiwa_intro" in completedLessons, 3),
-                RoadmapStep("05", "JFT-Basic A2 (Irodori)", "${JftSswCurriculum.jftModules.size} Modul Moji-Goi, Kaiwa, Choukai & Dokkai", "jft_mod_1" in completedLessons, 4),
-                RoadmapStep("06", "SSW Tokutei Ginou", "Kaigo, Pengolahan Makanan, Restoran, Pertanian, Pabrik & Perhotelan", "ssw_kaigo" in completedLessons, 5),
-                RoadmapStep("07", "Persiapan Mensetsu SSW", "6 Bidang (termasuk Pengolahan Makanan) • Script personal lengkap", false, 6)
-            )
+            val roadmapSteps = remember(completedLessons) {
+                listOf(
+                    RoadmapStep("01", "Huruf Kana (Pondasi)", "46 Hiragana, 46 Katakana, Dakuten & Yoon", "kana_seion" in completedLessons, 0),
+                    RoadmapStep("02", "Kosakata Dasar (Kotoba)", "${KotobaBank.allVocab.size}+ Kata inti N5–N1, JFT & SSW", "kotoba_semua" in completedLessons || "kotoba_core" in completedLessons, 1),
+                    RoadmapStep("03", "JLPT N5–N1 (Kanji & Bunpou)", "${JlptCurriculum.kanjiList.size} Kanji & ${JlptCurriculum.grammarList.size} pola tata bahasa bertahap", "jlpt_n5_core" in completedLessons, 2),
+                    RoadmapStep("04", "Percakapan Pelan (Kaiwa)", "${ConversationBank.scenarios.size} Dialog harian & kerja dengan audio pelan berjeda", "kaiwa_intro" in completedLessons, 3),
+                    RoadmapStep("05", "JFT-Basic A2 (Irodori)", "${JftSswCurriculum.jftModules.size} Modul Moji-Goi, Kaiwa, Choukai & Dokkai", "jft_mod_1" in completedLessons, 4),
+                    RoadmapStep("06", "SSW Tokutei Ginou", "Kaigo, Pengolahan Makanan, Restoran, Pertanian, Pabrik & Perhotelan", "ssw_kaigo" in completedLessons, 5),
+                    RoadmapStep("07", "Persiapan Mensetsu SSW", "6 Bidang (termasuk Pengolahan Makanan) • Script personal lengkap", false, 6)
+                )
+            }
 
             SketchCard(
                 cornerRadius = 14.dp,
@@ -842,20 +845,20 @@ private fun SketchQuickCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                    modifier = Modifier.size(36.dp)
+                val iconBoxShape = remember { RoundedCornerShape(8.dp) }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, iconBoxShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), iconBoxShape)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = title,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 Text(
                     text = badge,

@@ -233,7 +233,11 @@ private fun QuizHubContent(
             }
         }
 
-        items(QuizGameMode.entries) { mode ->
+        items(
+            items = QuizGameMode.entries,
+            key = { it.code },
+            contentType = { "quiz_mode_card" }
+        ) { mode ->
             val bestScore = bestByMode[mode.code] ?: 0L
             SketchCard(
                 cornerRadius = 14.dp,
@@ -892,7 +896,11 @@ private fun FlashcardDeckContent(
                 SectionHeader(title = "Daftar Kartu (${filteredCards.size})")
             }
 
-            items(filteredCards, key = { it.id.ifEmpty { it.japanese } }) { card ->
+            items(
+                items = filteredCards,
+                key = { it.id.ifEmpty { it.japanese } },
+                contentType = { "study_card_row" }
+            ) { card ->
                 SketchCard(
                     cornerRadius = 12.dp,
                     shadowOffset = 2.5.dp,

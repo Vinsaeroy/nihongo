@@ -262,7 +262,7 @@ private fun ExamHubContent(
             }
         }
 
-        items(exams, key = { it.examType }) { exam ->
+        items(exams, key = { it.examType }, contentType = { "exam_card" }) { exam ->
             SketchCard(
                 cornerRadius = 14.dp,
                 shadowOffset = 3.dp,
@@ -1137,7 +1137,11 @@ private fun ExamResultContent(
             )
         }
 
-        itemsIndexed(result.blueprint.questions) { idx, q ->
+        itemsIndexed(
+            items = result.blueprint.questions,
+            key = { idx, q -> "${q.id}_$idx" },
+            contentType = { _, _ -> "exam_review_card" }
+        ) { idx, q ->
             val userAns = result.answers[idx]
             val isRight = userAns == q.correctIndex
             SketchCard(

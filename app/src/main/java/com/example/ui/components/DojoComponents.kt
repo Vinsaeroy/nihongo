@@ -334,7 +334,7 @@ fun StudyActionBar(
         ) {
             Icon(
                 imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                contentDescription = if (isBookmarked) "Tersimpan di Flashcard" else "Simpan ke Flashcard",
+                contentDescription = if (isBookmarked) "Batal simpan dari Flashcard" else "Simpan ke Flashcard",
                 tint = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp)
             )
@@ -356,7 +356,7 @@ fun BookmarkFlashcardButton(
     ) {
         Icon(
             imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-            contentDescription = if (isSaved) "Tersimpan di Flashcard" else "Simpan ke Flashcard",
+            contentDescription = if (isSaved) "Batal simpan dari Flashcard" else "Simpan ke Flashcard",
             tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(21.dp)
         )

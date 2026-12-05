@@ -46,7 +46,7 @@ class OfflineDojoStore(context: Context) {
             streakDays = streak,
             completedLessonIds = completed,
             bestQuizScore = bestScore,
-            role = "SUPERADMIN",
+            role = "MEMBER",
             muted = muted
         )
     }
@@ -271,7 +271,7 @@ class OfflineDojoStore(context: Context) {
                     CommunityAnnouncement(
                         id = obj.optString("id"),
                         authorId = obj.optString("authorId", "local_user"),
-                        authorName = obj.optString("authorName", "Superadmin Dojo"),
+                        authorName = obj.optString("authorName", "Pelajar Nihongo"),
                         title = obj.optString("title"),
                         body = obj.optString("body"),
                         active = obj.optBoolean("active", true)

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -167,7 +168,7 @@ private fun ExamHubContent(
 ) {
     var selectedFilter by remember { mutableStateOf("ALL") }
     val filters = listOf(
-        "ALL" to "Semua (9)",
+        "ALL" to "Semua (${ExamBank.allExams.size})",
         "JFT" to "JFT-Basic",
         "SSW" to "SSW Kerja",
         "JLPT" to "JLPT N5–N1"
@@ -409,8 +410,14 @@ private fun ExamRunnerContent(
     val audioPlayCounts = remember(blueprint.examType) { mutableStateMapOf<Int, Int>() }
     var showTranscript by remember(currentIndex) { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
+    var showSubmitConfirm by remember { mutableStateOf(false) }
+    val pillListState = rememberLazyListState()
 
     BackHandler { showExitConfirm = true }
+
+    LaunchedEffect(currentIndex) {
+        pillListState.animateScrollToItem((currentIndex - 2).coerceAtLeast(0))
+    }
 
     LaunchedEffect(blueprint.examType) {
         while (remainingSec > 0) {
@@ -422,6 +429,32 @@ private fun ExamRunnerContent(
 
     val question = blueprint.questions[currentIndex]
     val timerLabel = String.format("%02d:%02d", remainingSec / 60, remainingSec % 60)
+
+    if (showSubmitConfirm) {
+        val unanswered = blueprint.questions.size - selectedAnswers.size
+        AlertDialog(
+            onDismissRequest = { showSubmitConfirm = false },
+            title = { Text("Kumpulkan Jawaban Ujian?") },
+            text = {
+                Text(
+                    if (unanswered > 0) {
+                        "Anda telah menjawab ${selectedAnswers.size} dari ${blueprint.questions.size} soal ($unanswered soal belum dijawab). Kumpulkan dan lihat hasil penilaian resmi sekarang?"
+                    } else {
+                        "Seluruh ${blueprint.questions.size} soal telah terjawab. Kumpulkan dan lihat hasil penilaian resmi sekarang?"
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSubmitConfirm = false
+                    onSubmit(selectedAnswers.toMap(), totalDurationSec - remainingSec)
+                }) { Text("Kumpulkan", color = MatchaGreen, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSubmitConfirm = false }) { Text("Periksa Lagi") }
+            }
+        )
+    }
 
     if (showExitConfirm) {
         AlertDialog(
@@ -461,26 +494,47 @@ private fun ExamRunnerContent(
                             )
                         }
                     }
-                    Surface(
-                        color = if (remainingSec < 120) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            color = if (remainingSec < 120) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Timer,
-                                contentDescription = "Sisa waktu",
-                                tint = if (remainingSec < 120) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Timer,
+                                    contentDescription = "Sisa waktu",
+                                    tint = if (remainingSec < 120) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = timerLabel,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
+                                    color = if (remainingSec < 120) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        Surface(
+                            color = MatchaGreen,
+                            contentColor = Color.White,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .clickable { showSubmitConfirm = true }
+                                .testTag("exam_quick_submit_button")
+                        ) {
                             Text(
-                                text = timerLabel,
-                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
-                                color = if (remainingSec < 120) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                text = "Selesai",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                             )
                         }
                     }
@@ -500,6 +554,7 @@ private fun ExamRunnerContent(
         SketchDivider()
 
         LazyRow(
+            state = pillListState,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -746,7 +801,7 @@ private fun ExamRunnerContent(
                     }
                 } else {
                     Button(
-                        onClick = { onSubmit(selectedAnswers.toMap(), totalDurationSec - remainingSec) },
+                        onClick = { showSubmitConfirm = true },
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
                         colors = ButtonDefaults.buttonColors(containerColor = MatchaGreen, contentColor = Color.White),

@@ -270,7 +270,10 @@ object ExamBank {
         )
     )
 
-    val allExams: List<ExamBlueprint> = listOf(jftBasicExam) + SswExamBank.sswExams + JlptExamBank.jlptExams
+    val allExams: List<ExamBlueprint> by lazy {
+        (listOf(jftBasicExam) + SswExamBank.sswExams + JlptExamBank.jlptExams)
+            .map { FullExamExpander.expand(it) }
+    }
 
     fun findByType(examType: String): ExamBlueprint =
         allExams.firstOrNull { it.examType == examType } ?: allExams.first()

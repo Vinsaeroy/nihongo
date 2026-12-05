@@ -86,7 +86,7 @@ fun LearnScreen(
     onSpeakJapanese: (String, Boolean) -> Unit,
     onBookmarkItem: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit
 ) {
-    val tabs = listOf("Kana", "Kosakata", "Percakapan", "JLPT N5–N1", "JFT-Basic", "SSW Kerja")
+    val tabs = listOf("Kana", "Kosakata", "Percakapan", "JLPT N5–N1", "JFT-Basic", "SSW Kerja", "Mensetsu SSW")
     var searchQuery by remember { mutableStateOf("") }
     val savedJapaneseSet = remember(savedCards) { savedCards.map { it.japanese }.toSet() }
 
@@ -114,7 +114,7 @@ fun LearnScreen(
             }
         }
 
-        if (selectedTabIndex > 0) {
+        if (selectedTabIndex in 1..5) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -193,12 +193,18 @@ fun LearnScreen(
                 onSpeakJapanese = onSpeakJapanese,
                 onBookmarkItem = onBookmarkItem
             )
-            else -> SswSection(
+            5 -> SswSection(
                 query = searchQuery,
                 onClearSearch = { searchQuery = "" },
                 completedLessonIds = completedLessonIds,
                 savedJapaneseSet = savedJapaneseSet,
                 onToggleLessonCompleted = onToggleLessonCompleted,
+                onSpeakJapanese = onSpeakJapanese,
+                onBookmarkItem = onBookmarkItem,
+                onOpenMensetsu = { onSelectTab(6) }
+            )
+            else -> SswMensetsuSection(
+                savedJapaneseSet = savedJapaneseSet,
                 onSpeakJapanese = onSpeakJapanese,
                 onBookmarkItem = onBookmarkItem
             )
@@ -936,7 +942,7 @@ private fun JftBasicSection(
                 EmptyDojoCard(
                     icon = Icons.Outlined.SearchOff,
                     title = "Materi JFT tidak ditemukan",
-                    body = "Coba hapus pencarian untuk melihat 4 modul lengkap JFT-Basic.",
+                    body = "Coba hapus pencarian untuk melihat 8 modul lengkap JFT-Basic.",
                     action = {
                         OutlinedButton(
                             onClick = onClearSearch,
@@ -1054,7 +1060,8 @@ private fun SswSection(
     savedJapaneseSet: Set<String>,
     onToggleLessonCompleted: (String) -> Unit,
     onSpeakJapanese: (String, Boolean) -> Unit,
-    onBookmarkItem: (String, String, String, String, String, String) -> Unit
+    onBookmarkItem: (String, String, String, String, String, String) -> Unit,
+    onOpenMensetsu: () -> Unit = {}
 ) {
     var selectedSectorIdx by remember { mutableIntStateOf(0) }
     val sectors = JftSswCurriculum.sswSectors
@@ -1131,6 +1138,25 @@ private fun SswSection(
                         style = MaterialTheme.typography.labelSmall,
                         color = MatchaGreen
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Button(
+                        onClick = onOpenMensetsu,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .testTag("ssw_open_mensetsu_cta")
+                    ) {
+                        Text(
+                            text = "Buka Template Mensetsu (面接) Bidang Ini",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 }
             }
         }

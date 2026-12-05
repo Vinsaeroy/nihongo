@@ -303,6 +303,166 @@ object ConversationBank {
                     meaningId = "Baik, dimengerti. Mohon tunggu sebentar."
                 )
             )
+        ),
+        ConversationScenario(
+            id = "kaiwa_shiyakusho",
+            category = "Harian",
+            level = "N4 / JFT A2",
+            titleId = "Urus Alamat & Zairyu di Balai Kota",
+            titleJp = "市役所での転入届",
+            titleRomaji = "Shiyakusho de no Tennyuu Todoke",
+            situationId = "Melaporkan alamat tempat tinggal baru dan meminta surat domisili (Juuminhyou) di Shiyakusho.",
+            culturalTipId = "Setelah pindah rumah di Jepang, Anda wajib melapor ke Shiyakusho dalam waktu 14 hari dengan membawa Paspor dan Kartu Zairyu.",
+            lines = listOf(
+                DialogueLine(
+                    speaker = "Anda",
+                    japanese = "すみません、引っ越しをして住所の登録をしたいのですが。",
+                    reading = "すみません、ひっこしをして　じゅうしょの　とうろくを　したいのですが。",
+                    romaji = "Sumimasen, hikkoshi wo shite juusho no touroku wo shitai no desu ga.",
+                    meaningId = "Permisi, saya baru pindah dan ingin mendaftarkan alamat tinggal."
+                ),
+                DialogueLine(
+                    speaker = "Petugas",
+                    japanese = "かしこまりました。在留カードとパスポートをお預かりできますか。",
+                    reading = "かしこまりました。ざいりゅうかーどと　ぱすぽーとを　おあずかりできますか。",
+                    romaji = "Kashikomarimashita. Zairyuu kaado to pasupooto wo oazukari dekimasu ka.",
+                    meaningId = "Baik. Bolehkah saya meminjam Kartu Zairyu dan paspor Anda?"
+                ),
+                DialogueLine(
+                    speaker = "Anda",
+                    japanese = "はい、こちらです。住民票も一枚いただけますか。",
+                    reading = "はい、こちらです。じゅうみんひょうも　いちまい　いただけますか。",
+                    romaji = "Hai, kochira desu. Juuminhyou mo ichimai itadakemasu ka.",
+                    meaningId = "Ya, ini dia. Bolehkah saya sekalian meminta satu lembar surat domisili?"
+                ),
+                DialogueLine(
+                    speaker = "Petugas",
+                    japanese = "はい、こちらの用紙に新しい住所を書いて三番窓口へお出しください。",
+                    reading = "はい、こちらの　ようしに　あたらしい　じゅうしょを　かいて　さんばんまどぐちへ　おだしください。",
+                    romaji = "Hai, kochira no youshi ni atarashii juusho wo kaite sanban madoguchi e odashi kudasai.",
+                    meaningId = "Baik, silakan tulis alamat baru di formulir ini lalu serahkan ke loket nomor 3."
+                )
+            )
+        ),
+        ConversationScenario(
+            id = "kaiwa_post",
+            category = "Harian",
+            level = "N4 / JFT A2",
+            titleId = "Kirim Paket & Re-Delivery Kantor Pos",
+            titleJp = "郵便局で荷物を送る",
+            titleRomaji = "Yuubinkyoku de Nimotsu wo Okuru",
+            situationId = "Mengirim paket ke Indonesia di kantor pos Jepang dan memilih metode pengiriman (EMS / Udara / Laut).",
+            culturalTipId = "Di kantor pos Jepang, selalu ditanyakan isi paket (nakami) untuk aturan bea cukai dan baterai lithium.",
+            lines = listOf(
+                DialogueLine(
+                    speaker = "Anda",
+                    japanese = "すみません、この荷物をインドネシアまで送りたいです。",
+                    reading = "すみません、このにもつを　いんどねしあまで　おくりたいです。",
+                    romaji = "Sumimasen, kono nimotsu wo Indoneshia made okuritai desu.",
+                    meaningId = "Permisi, saya ingin mengirim paket ini ke Indonesia."
+                ),
+                DialogueLine(
+                    speaker = "Petugas Pos",
+                    japanese = "中身は何が入っていますか。電池やスプレーは入っていますか。",
+                    reading = "なかみは　なにが　はいっていますか。でんちや　すぷれーは　はいっていますか。",
+                    romaji = "Nakami wa nani ga haitte imasu ka. Denchi ya supuree wa haitte imasu ka.",
+                    meaningId = "Isinya apa saja? Apakah ada baterai atau kaleng semprot di dalamnya?"
+                ),
+                DialogueLine(
+                    speaker = "Anda",
+                    japanese = "いいえ、お菓子と服だけです。一番安い方法でお願いします。",
+                    reading = "いいえ、おかしと　ふくだけです。いちばん　やすい　ほうほうで　おねがいします。",
+                    romaji = "Iie, okashi to fuku dake desu. Ichiban yasui houhou de onegaishimasu.",
+                    meaningId = "Tidak ada, hanya camilan dan pakaian. Tolong dengan cara paling hemat."
+                ),
+                DialogueLine(
+                    speaker = "Petugas Pos",
+                    japanese = "船便なら一番お安いですが、一か月から二か月ほどかかります。",
+                    reading = "ふなびんなら　いちばん　おやすいですが、いっかげつから　にかげつほど　かかります。",
+                    romaji = "Funabin nara ichiban oyasui desu ga, ikkagetsu kara nikagetsu hodo kakarimasu.",
+                    meaningId = "Jalur laut paling murah, namun memakan waktu sekitar satu hingga dua bulan."
+                )
+            )
+        ),
+        ConversationScenario(
+            id = "kaiwa_factory",
+            category = "Kerja SSW",
+            level = "SSW / N4",
+            titleId = "Ho-Ren-So Lapor Masalah Mesin Pabrik",
+            titleJp = "工場での報連相（異常報告）",
+            titleRomaji = "Koujou de no Hou-Ren-Sou (Ijou Houkoku)",
+            situationId = "Melaporkan temuan produk cacat (NG) dan bunyi aneh pada mesin pabrik kepada pemimpin lini.",
+            culturalTipId = "Di pabrik Jepang, JANGAN pernah memperbaiki atau menyembunyikan masalah sendiri. Hentikan mesin lalu segera lapor (報連相)!",
+            lines = listOf(
+                DialogueLine(
+                    speaker = "Anda",
+                    japanese = "リーダー、今よろしいでしょうか。報告があります。",
+                    reading = "りーだー、いま　よろしいでしょうか。ほうこくが　あります。",
+                    romaji = "Riidaa, ima yoroshii deshou ka. Houkoku ga arimasu.",
+                    meaningId = "Leader, apakah boleh meminta waktunya sebentar? Ada laporan."
+                ),
+                DialogueLine(
+                    speaker = "Anda",
+                    japanese = "三番ラインの機械から変な音がして、不良品が二個出ました。",
+                    reading = "さんばんらいんの　きかいから　へんなおとがして、ふりょうひんが　にこ　でました。",
+                    romaji = "Sanban rain no kikai kara hen na oto ga shite, furyouhin ga niko demashita.",
+                    meaningId = "Mesin di lini 3 mengeluarkan bunyi aneh dan muncul 2 produk cacat (NG)."
+                ),
+                DialogueLine(
+                    speaker = "Leader",
+                    japanese = "よく気づいてすぐ報告してくれたね！機械は止めてある？",
+                    reading = "よく　きづいて　すぐ　ほうこくしてくれたね！きかいは　とめてある？",
+                    romaji = "Yoku kidzuite sugu houkoku shite kureta ne! Kikai wa tomete aru?",
+                    meaningId = "Bagus sekali kamu peka dan langsung melapor! Mesinnya sudah dimatikan?"
+                ),
+                DialogueLine(
+                    speaker = "Anda",
+                    japanese = "はい、非常停止で止めて、不良品は赤い箱に分けました。",
+                    reading = "はい、ひじょうていしで　とめて、ふりょうひんは　あかいはこに　わけました。",
+                    romaji = "Hai, hijou teishi de tomete, furyouhin wa akai hako ni wakemashita.",
+                    meaningId = "Ya, sudah saya hentikan dengan tombol darurat dan produk NG dipisah ke kotak merah."
+                )
+            )
+        ),
+        ConversationScenario(
+            id = "kaiwa_restaurant_ssw",
+            category = "Kerja SSW",
+            level = "SSW / JFT A2",
+            titleId = "Melayani Pesanan & Alergi di Restoran",
+            titleJp = "飲食店での接客とアレルギー確認",
+            titleRomaji = "Inshokuten de no Sekkyaku to Arerugii Kakunin",
+            situationId = "Mencatat pesanan tamu, mengonfirmasi alergi makanan, dan mengulang pesanan (Fukushou) secara sopan.",
+            culturalTipId = "Selalu ulangi pesanan tamu (復唱 / fukushou) dan cek daftar alergen dapur jika ragu — jangan pernah menebak!",
+            lines = listOf(
+                DialogueLine(
+                    speaker = "Anda (Staf)",
+                    japanese = "いらっしゃいませ！ご注文はお決まりでしょうか。",
+                    reading = "いらっしゃいませ！ごちゅうもんは　おきまりでしょうか。",
+                    romaji = "Irasshaimase! Go-chuumon wa okimari deshou ka.",
+                    meaningId = "Selamat datang! Apakah sudah siap memesan?"
+                ),
+                DialogueLine(
+                    speaker = "Tamu",
+                    japanese = "唐揚げ定食を一つください。あのう、卵アレルギーがあるのですが大丈夫ですか。",
+                    reading = "からあげていしょくを　ひとつ　ください。あのう、たまごあれるぎーが　あるのですが　だいじょうぶですか。",
+                    romaji = "Karaage teishoku wo hitotsu kudasai. Anou, tamago arerugii ga aru no desu ga daijoubu desu ka.",
+                    meaningId = "Saya pesan satu set ayam goreng Karaage. Permisi, saya alergi telur, apakah aman?"
+                ),
+                DialogueLine(
+                    speaker = "Anda (Staf)",
+                    japanese = "かしこまりました。念のためキッチンに確認して参りますので、少々お待ちくださいませ。",
+                    reading = "かしこまりました。ねんのため　きっちんに　かくにんして　まいりますので、しょうしょう　おまちくださいませ。",
+                    romaji = "Kashikomarimashita. Nen no tame kicchin ni kakunin shite mairimasu node, shoushou omachi kudasaimase.",
+                    meaningId = "Baik, dimengerti. Untuk memastikan 100%, saya akan cek ke dapur terlebih dahulu, mohon tunggu sebentar."
+                ),
+                DialogueLine(
+                    speaker = "Anda (Staf)",
+                    japanese = "お待たせいたしました。唐揚げには卵不使用ですが、ドレッシングは別添えにいたしましょうか。",
+                    reading = "おまたせいたしました。からあげには　たまごふしようですが、どれっしんぐは　べつぞえに　いたしましょうか。",
+                    romaji = "Omatase itashimashita. Karaage ni wa tamago fushiyou desu ga, doresshingu wa betsuzoe ni itashimashou ka.",
+                    meaningId = "Terima kasih sudah menunggu. Ayam Karaage bebas telur, apakah saus saladnya mau kami pisahkan?"
+                )
+            )
         )
     )
 }

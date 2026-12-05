@@ -275,14 +275,21 @@ class DojoViewModel(
         note: String = ""
     ) {
         viewModelScope.launch {
+            val cleanJp = japanese.trim()
             val existingCards = (studyCardsState.value as? UiState.Success)?.data.orEmpty()
-            if (existingCards.any { it.japanese == japanese.trim() }) {
-                _toastEvents.tryEmit("Sudah ada di Flashcard Anda")
+            val existing = existingCards.firstOrNull { it.japanese == cleanJp }
+            if (existing != null && existing.id.isNotBlank()) {
+                val res = repository.deleteStudyCard(currentUserId, existing.id)
+                if (res.isSuccess) {
+                    _toastEvents.tryEmit("Batal simpan • Dihapus dari Flashcard")
+                } else {
+                    _toastEvents.tryEmit("Gagal membatalkan flashcard")
+                }
                 return@launch
             }
             val res = repository.addStudyCard(
                 userId = currentUserId,
-                japanese = japanese,
+                japanese = cleanJp,
                 reading = reading,
                 meaning = meaning,
                 category = category,

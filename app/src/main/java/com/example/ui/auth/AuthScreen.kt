@@ -51,7 +51,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
-import com.example.data.firebase.attemptAutoSignIn
 import com.example.data.firebase.onGoogleSignInClicked
 import com.example.ui.components.LevelBadge
 import com.example.ui.components.SketchCard
@@ -67,23 +66,7 @@ fun AuthScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var isLoading by remember { mutableStateOf(false) }
-    var isCheckingAutoSignIn by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = {
-                isCheckingAutoSignIn = false
-                onAuthSuccess()
-            },
-            onUnauthenticated = {
-                isCheckingAutoSignIn = false
-            },
-            scope = scope
-        )
-    }
 
     Box(
         modifier = Modifier
@@ -102,10 +85,10 @@ fun AuthScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LevelBadge(text = "日本語道場 • SKETCHBOOK")
+                LevelBadge(text = "日本語 • OTODIDAK")
                 Text(
-                    text = "Nihongo Dojo",
-                    style = MaterialTheme.typography.displaySmall,
+                    text = "Otodidak Kuasai Bahasa Jepang",
+                    style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
@@ -198,7 +181,7 @@ fun AuthScreen(
                         }
                     )
                 },
-                enabled = !isLoading && !isCheckingAutoSignIn,
+                enabled = !isLoading,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -210,7 +193,7 @@ fun AuthScreen(
                     .height(54.dp)
                     .testTag("google_sign_in_button")
             ) {
-                if (isLoading || isCheckingAutoSignIn) {
+                if (isLoading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
                         color = MaterialTheme.colorScheme.onPrimary,
@@ -218,7 +201,7 @@ fun AuthScreen(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = if (isCheckingAutoSignIn) "Memeriksa sesi..." else "Menghubungkan...",
+                        text = "Menghubungkan...",
                         style = MaterialTheme.typography.labelLarge
                     )
                 } else {

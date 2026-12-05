@@ -307,10 +307,10 @@ private fun OfflineDojoShell() {
         currentUserId = profile.userId,
         profile = profile,
         userDisplayName = profile.displayName,
-        userEmail = "Mode Offline (Penyimpanan Perangkat)",
+        userEmail = "Mode Offline (Belum Login)",
         isOfflineMode = true,
-        isSuperAdmin = true,
-        isBootstrappedOwner = true,
+        isSuperAdmin = false,
+        isBootstrappedOwner = false,
         examAttempts = examAttempts,
         studyCards = studyCards,
         gameScores = gameScores,
@@ -352,13 +352,18 @@ private fun OfflineDojoShell() {
             if (added) showToast("Materi selesai! +30 XP")
         },
         onBookmarkItem = { jp, reading, meaning, category, level, note ->
-            if (studyCards.any { it.japanese == jp }) {
-                showToast("Sudah ada di Flashcard Anda.")
+            val cleanJp = jp.trim()
+            val existing = studyCards.firstOrNull { it.japanese == cleanJp }
+            if (existing != null) {
+                val updatedCards = studyCards.filterNot { it.id == existing.id }
+                studyCards = updatedCards
+                store.saveStudyCards(updatedCards)
+                showToast("Batal simpan • Dihapus dari Flashcard")
             } else {
                 val newCard = StudyCard(
                     id = "card_${System.currentTimeMillis()}",
                     userId = "local_user",
-                    japanese = jp,
+                    japanese = cleanJp,
                     reading = reading,
                     meaning = meaning,
                     category = category,
@@ -441,7 +446,7 @@ private fun OfflineDojoShell() {
                     authorId = profile.userId,
                     authorName = profile.displayName,
                     authorLevel = DojoRankSystem.levelForXp(profile.totalXp).toLong(),
-                    authorRole = "SUPERADMIN",
+                    authorRole = "MEMBER",
                     channel = channel.code,
                     text = text.trim(),
                     status = "ACTIVE",
@@ -453,50 +458,30 @@ private fun OfflineDojoShell() {
             }
         },
         onDeleteCommunityMessage = { messageId ->
-            val updated = communityMessages.filterNot { it.id == messageId }
-            communityMessages = updated
-            store.saveCommunityMessages(updated)
-            showToast("Pesan dihapus")
+            val target = communityMessages.firstOrNull { it.id == messageId }
+            if (target != null && target.authorId == profile.userId) {
+                val updated = communityMessages.filterNot { it.id == messageId }
+                communityMessages = updated
+                store.saveCommunityMessages(updated)
+                showToast("Pesan dihapus")
+            } else {
+                showToast("Login akun Superadmin diperlukan untuk moderasi pesan.")
+            }
         },
-        onCreateAnnouncement = { title, body ->
-            val ann = CommunityAnnouncement(
-                id = "ann_${System.currentTimeMillis()}",
-                authorId = profile.userId,
-                authorName = profile.displayName,
-                title = title.trim(),
-                body = body.trim(),
-                active = true,
-                createdAt = Timestamp.now(),
-                updatedAt = Timestamp.now()
-            )
-            val updated = listOf(ann) + announcements
-            announcements = updated
-            store.saveAnnouncements(updated)
-            showToast("Pengumuman diterbitkan!")
+        onCreateAnnouncement = { _, _ ->
+            showToast("Login dengan akun Google Superadmin diperlukan untuk membuat pengumuman.")
         },
-        onToggleAnnouncementActive = { annId, active ->
-            val updated = announcements.map { if (it.id == annId) it.copy(active = active) else it }
-            announcements = updated
-            store.saveAnnouncements(updated)
-            showToast(if (active) "Pengumuman diaktifkan" else "Pengumuman dinonaktifkan")
+        onToggleAnnouncementActive = { _, _ ->
+            showToast("Login dengan akun Google Superadmin diperlukan untuk mengatur pengumuman.")
         },
-        onDeleteAnnouncement = { annId ->
-            val updated = announcements.filterNot { it.id == annId }
-            announcements = updated
-            store.saveAnnouncements(updated)
-            showToast("Pengumuman dihapus")
+        onDeleteAnnouncement = { _ ->
+            showToast("Login dengan akun Google Superadmin diperlukan untuk menghapus pengumuman.")
         },
-        onModerateUser = { _, muted, bonusXpDelta ->
-            val updated = profile.copy(
-                muted = muted,
-                totalXp = (profile.totalXp + bonusXpDelta).coerceAtLeast(0L)
-            )
-            profile = updated
-            store.saveProfile(updated)
-            if (bonusXpDelta != 0L) showToast("Bonus +$bonusXpDelta XP ditambahkan!")
+        onModerateUser = { _, _, _ ->
+            showToast("Login dengan akun Google Superadmin diperlukan untuk moderasi pengguna.")
         },
         onSetUserAdminRole = { _, _ ->
-            showToast("Pengaturan role multi-user tersedia saat terhubung Cloud.")
+            showToast("Login dengan akun Google Superadmin diperlukan untuk mengatur hak admin.")
         },
         onSignOut = null
     )

@@ -63,6 +63,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.curriculum.ConversationBank
+import com.example.data.curriculum.ExamBank
 import com.example.data.curriculum.JftSswCurriculum
 import com.example.data.curriculum.JlptCurriculum
 import com.example.data.curriculum.KotobaBank
@@ -383,7 +385,7 @@ fun HomeScreen(
                         icon = Icons.Outlined.RecordVoiceOver,
                         badge = "03",
                         title = "Percakapan",
-                        subtitle = "6 Dialog Harian & Kerja",
+                        subtitle = "${ConversationBank.scenarios.size} Dialog Harian & Kerja",
                         onClick = { onOpenLearnTab(2) },
                         testTagName = "home_quick_percakapan",
                         modifier = Modifier.weight(1f)
@@ -392,7 +394,7 @@ fun HomeScreen(
                         icon = Icons.Outlined.School,
                         badge = "04",
                         title = "JLPT N5–N1",
-                        subtitle = "50 Kanji, Kotoba, Bunpou",
+                        subtitle = "${JlptCurriculum.kanjiList.size} Kanji, ${JlptCurriculum.grammarList.size} Bunpou",
                         onClick = { onOpenLearnTab(3) },
                         testTagName = "home_quick_jlpt",
                         modifier = Modifier.weight(1f)
@@ -406,7 +408,7 @@ fun HomeScreen(
                         icon = Icons.Outlined.MenuBook,
                         badge = "05",
                         title = "JFT-Basic A2",
-                        subtitle = "4 Modul Irodori",
+                        subtitle = "${JftSswCurriculum.jftModules.size} Modul Irodori",
                         onClick = { onOpenLearnTab(4) },
                         testTagName = "home_quick_jft",
                         modifier = Modifier.weight(1f)
@@ -414,8 +416,8 @@ fun HomeScreen(
                     SketchQuickCard(
                         icon = Icons.Outlined.WorkOutline,
                         badge = "06",
-                        title = "SSW Kerja",
-                        subtitle = "5 Bidang Tokutei Ginou",
+                        title = "SSW & Mensetsu",
+                        subtitle = "5 Bidang + Script Wawancara",
                         onClick = { onOpenLearnTab(5) },
                         testTagName = "home_quick_ssw",
                         modifier = Modifier.weight(1f)
@@ -429,7 +431,7 @@ fun HomeScreen(
                         icon = Icons.Outlined.Assignment,
                         badge = "CBT",
                         title = "Simulasi Ujian",
-                        subtitle = "JFT, 5 SSW & JLPT N5–N1",
+                        subtitle = "${ExamBank.allExams.size} Ujian Penuh (45–70 Soal)",
                         onClick = onOpenExamTab,
                         testTagName = "home_quick_exam",
                         modifier = Modifier.weight(1f)
@@ -438,11 +440,67 @@ fun HomeScreen(
                         icon = Icons.Outlined.SportsEsports,
                         badge = "SRS",
                         title = "Flashcard & Game",
-                        subtitle = "50 Kanji • ${studyCards.size} Kartu",
+                        subtitle = "${JlptCurriculum.kanjiList.size} Kanji • ${studyCards.size} Kartu",
                         onClick = onOpenGamesTab,
                         testTagName = "home_quick_games",
                         modifier = Modifier.weight(1f)
                     )
+                }
+                SketchCard(
+                    cornerRadius = 13.dp,
+                    shadowOffset = 2.5.dp,
+                    onClick = { onOpenLearnTab(6) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_quick_mensetsu")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MatchaGreen.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, MatchaGreen.copy(alpha = 0.5f)),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.RecordVoiceOver,
+                                        contentDescription = null,
+                                        tint = MatchaGreen,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column {
+                                Text(
+                                    text = "Template Mensetsu SSW (面接)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Script 5 bidang + isi nama otomatis & strategi rate lolos tinggi",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Buka Template Mensetsu SSW",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
                 SketchCard(
                     cornerRadius = 13.dp,
@@ -613,12 +671,12 @@ fun HomeScreen(
 
             val roadmapSteps = listOf(
                 RoadmapStep("01", "Kana Master", "46 Hiragana, 46 Katakana, Dakuten & Yoon", "kana_seion" in completedLessons, 0),
-                RoadmapStep("02", "Kamus Kosakata", "90+ Kosakata inti N5–N1, JFT & SSW", "kotoba_semua" in completedLessons || "kotoba_core" in completedLessons, 1),
-                RoadmapStep("03", "Percakapan (Kaiwa)", "6 Dialog harian, klinik, stasiun & kerja SSW", "kaiwa_intro" in completedLessons, 2),
-                RoadmapStep("04", "Fondasi JLPT N5–N4", "50 Kanji inti, kosakata harian & pola kalimat", "jlpt_n5_core" in completedLessons, 3),
-                RoadmapStep("05", "JFT-Basic A2", "Moji-Goi, Kaiwa, Choukai & Dokkai", "jft_mod_1" in completedLessons, 4),
+                RoadmapStep("02", "Kamus Kosakata", "${KotobaBank.allVocab.size}+ Kosakata inti N5–N1, JFT & SSW", "kotoba_semua" in completedLessons || "kotoba_core" in completedLessons, 1),
+                RoadmapStep("03", "Percakapan (Kaiwa)", "${ConversationBank.scenarios.size} Dialog harian, shiyakusho, pos & kerja SSW", "kaiwa_intro" in completedLessons, 2),
+                RoadmapStep("04", "JLPT N5–N1 Lengkap", "${JlptCurriculum.kanjiList.size} Kanji, ${JlptCurriculum.grammarList.size} pola Bunpou & Kotoba", "jlpt_n5_core" in completedLessons, 3),
+                RoadmapStep("05", "JFT-Basic A2", "${JftSswCurriculum.jftModules.size} Modul Irodori (Moji-Goi, Kaiwa, Choukai, Dokkai)", "jft_mod_1" in completedLessons, 4),
                 RoadmapStep("06", "SSW Tokutei Ginou", "Kaigo, Restoran, Pertanian, Pabrik & Hotel", "ssw_kaigo" in completedLessons, 5),
-                RoadmapStep("07", "JLPT N3–N1", "Menengah, bisnis & akademik tingkat lanjut", "jlpt_n3_core" in completedLessons, 3)
+                RoadmapStep("07", "Persiapan Mensetsu SSW", "Template wawancara 5 bidang & strategi rate lolos tinggi", false, 6)
             )
 
             SketchCard(

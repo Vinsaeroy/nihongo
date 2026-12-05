@@ -93,7 +93,7 @@ fun SuperadminScreen(
 ) {
     BackHandler { onBack() }
 
-    if (!isSuperAdmin) {
+    if (!isSuperAdmin || isOfflineMode) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -156,7 +156,7 @@ fun SuperadminScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (isOfflineMode) "Pratinjau lokal (Mode Offline)" else "Kontrol penuh komunitas & pengguna",
+                    text = "Kontrol penuh komunitas & pengguna",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

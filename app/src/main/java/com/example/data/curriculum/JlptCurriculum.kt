@@ -63,7 +63,7 @@ object JlptCurriculum {
         KanjiEntry("kj_n1_3", "遂", "N1", "スイ", "と(げる)", "Mencapai / Menyelesaikan", "遂行", "すいこう", "Pelaksanaan tugas", 12),
         KanjiEntry("kj_n1_4", "曖", "N1", "アイ", "—", "Samar / Tidak jelas", "曖昧", "あいまい", "Ambigu / Tidak pasti", 17),
         KanjiEntry("kj_n1_5", "網", "N1", "モウ", "あみ", "Jaring / Cakupan", "網羅", "もうら", "Mencakup keseluruhan", 14)
-    )
+    ) + ExpandedKanjiBank.extraKanji
 
     val vocabList: List<VocabEntry> = listOf(
         // N5
@@ -90,7 +90,7 @@ object JlptCurriculum {
         VocabEntry("vc_n1_1", "徹底する", "てっていする", "tettei suru", "Menerapkan secara menyeluruh & ketat", "N1", "KOTOBA", "衛生管理を徹底することが求められる。", "Dituntut untuk menerapkan manajemen kebersihan secara ketat."),
         VocabEntry("vc_n1_2", "懸念", "けねん", "kenen", "Kekhawatiran mendalam", "N1", "KOTOBA", "人手不足の深刻化が懸念されている。", "Dikhawatirkan krisis tenaga kerja semakin parah."),
         VocabEntry("vc_n1_3", "妥当", "だとう", "datou", "Layak / Tepat / Masuk akal", "N1", "KOTOBA", "その判断は極めて妥当だと言える。", "Keputusan tersebut dapat dikatakan sangat tepat.")
-    )
+    ) + ExpandedGrammarVocabBank.extraVocab
 
     val grammarList: List<GrammarEntry> = listOf(
         // N5
@@ -182,5 +182,5 @@ object JlptCurriculum {
             "Menegaskan bahwa suatu aturan berlaku mutlak tanpa pengecualian situasi.",
             "理由のいかんによらず、無断欠勤は認められない。", "Terlepas dari apapun alasannya, absen tanpa izin tidak dapat diterima."
         )
-    )
+    ) + ExpandedGrammarVocabBank.extraGrammar
 }

@@ -253,7 +253,7 @@ fun KanjiFlashcardSection(
                                 ) {
                                     Icon(
                                         imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                        contentDescription = if (isSaved) "Tersimpan di Kartu Saya" else "Simpan ke Kartu Saya",
+                                        contentDescription = if (isSaved) "Batal simpan dari Kartu Saya" else "Simpan ke Kartu Saya",
                                         tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }

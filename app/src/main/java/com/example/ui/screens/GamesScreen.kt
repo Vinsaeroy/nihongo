@@ -2,6 +2,9 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -59,12 +64,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -73,17 +80,22 @@ import com.example.data.model.GameScore
 import com.example.data.model.QuizGameMode
 import com.example.data.model.QuizPrompt
 import com.example.data.model.StudyCard
+import com.example.ui.components.AnimatedResultStamp
+import com.example.ui.components.AnswerFeedbackBanner
 import com.example.ui.components.AudioSpeakButtons
+import com.example.ui.components.CelebrationBurstCanvas
 import com.example.ui.components.EmptyDojoCard
 import com.example.ui.components.LevelBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SketchCard
 import com.example.ui.components.SketchDivider
+import com.example.ui.components.rememberShakeOffsetPx
 import com.example.ui.theme.KintsugiGold
 import com.example.ui.theme.MatchaGreen
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ToriiVermilion
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 @Composable
 fun GamesScreen(
@@ -93,7 +105,11 @@ fun GamesScreen(
     onSaveGameScore: (gameMode: String, score: Int, accuracyPercent: Int, maxCombo: Int, xpEarned: Int) -> Unit,
     onAddCustomCard: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit,
     onReviewCard: (StudyCard, Boolean) -> Unit,
-    onDeleteCard: (String) -> Unit
+    onDeleteCard: (String) -> Unit,
+    onPlayCorrect: (Int) -> Unit = {},
+    onPlayWrong: () -> Unit = {},
+    onPlayVictory: () -> Unit = {},
+    onPlayStrokeChime: () -> Unit = {}
 ) {
     var activeSubTab by remember { mutableIntStateOf(0) }
     var activeGameMode by remember { mutableStateOf<QuizGameMode?>(null) }
@@ -102,6 +118,9 @@ fun GamesScreen(
         QuizGameArena(
             mode = activeGameMode!!,
             onSpeakJapanese = onSpeakJapanese,
+            onPlayCorrect = onPlayCorrect,
+            onPlayWrong = onPlayWrong,
+            onPlayVictory = onPlayVictory,
             onFinishAndSave = { score, accuracy, maxCombo, xp ->
                 onSaveGameScore(activeGameMode!!.code, score, accuracy, maxCombo, xp)
             },
@@ -145,14 +164,16 @@ fun GamesScreen(
             1 -> KanjiFlashcardSection(
                 savedCards = studyCards,
                 onSpeakJapanese = onSpeakJapanese,
-                onBookmarkKanji = onAddCustomCard
+                onBookmarkKanji = onAddCustomCard,
+                onPlayStrokeChime = onPlayStrokeChime
             )
             else -> FlashcardDeckContent(
                 cards = studyCards,
                 onSpeakJapanese = onSpeakJapanese,
                 onAddCustomCard = onAddCustomCard,
                 onReviewCard = onReviewCard,
-                onDeleteCard = onDeleteCard
+                onDeleteCard = onDeleteCard,
+                onPlayStrokeChime = onPlayStrokeChime
             )
         }
     }
@@ -269,6 +290,9 @@ private fun QuizHubContent(
 private fun QuizGameArena(
     mode: QuizGameMode,
     onSpeakJapanese: (String, Boolean) -> Unit,
+    onPlayCorrect: (Int) -> Unit = {},
+    onPlayWrong: () -> Unit = {},
+    onPlayVictory: () -> Unit = {},
     onFinishAndSave: (score: Int, accuracyPercent: Int, maxCombo: Int, xpEarned: Int) -> Unit,
     onExit: () -> Unit
 ) {
@@ -284,7 +308,11 @@ private fun QuizGameArena(
     var hearts by remember(mode, sessionSeed) { mutableIntStateOf(3) }
     var selectedOption by remember(currentIdx, sessionSeed) { mutableStateOf<Int?>(null) }
     var finished by remember(mode, sessionSeed) { mutableStateOf(false) }
+    var wrongShakeTrigger by remember(mode, sessionSeed) { mutableIntStateOf(0) }
+    var feedbackTrigger by remember(mode, sessionSeed) { mutableIntStateOf(0) }
+    var lastPointsEarned by remember(currentIdx, sessionSeed) { mutableIntStateOf(0) }
 
+    val shakeOffsetPx = rememberShakeOffsetPx(wrongShakeTrigger)
     val currentQuestion: QuizPrompt? = questions.getOrNull(currentIdx)
 
     LaunchedEffect(currentIdx, finished, sessionSeed) {
@@ -298,16 +326,25 @@ private fun QuizGameArena(
         val accuracy = ((correctCount.toDouble() / questions.size.coerceAtLeast(1)) * 100).toInt().coerceIn(0, 100)
         val xpEarned = (score / 10).coerceAtLeast(25)
 
-        Column(
+        LaunchedEffect(finished, sessionSeed) {
+            if (hearts > 0) onPlayVictory() else onPlayWrong()
+        }
+
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            contentAlignment = Alignment.Center
         ) {
+            CelebrationBurstCanvas(
+                isSuccess = hearts > 0,
+                triggerKey = sessionSeed + 1,
+                modifier = Modifier.fillMaxSize()
+            )
             SketchCard(
                 cornerRadius = 16.dp,
                 shadowOffset = 4.dp,
+                borderColor = if (hearts > 0) MatchaGreen else ToriiVermilion,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -317,10 +354,9 @@ private fun QuizGameArena(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    LevelBadge(
-                        text = if (hearts > 0) "MISI SELESAI" else "NYAWA HABIS",
-                        containerColor = if (hearts > 0) MatchaGreen.copy(alpha = 0.16f) else ToriiVermilion.copy(alpha = 0.16f),
-                        contentColor = if (hearts > 0) MatchaGreen else ToriiVermilion
+                    AnimatedResultStamp(
+                        passed = hearts > 0,
+                        label = if (hearts > 0) "MISI SELESAI" else "NYAWA HABIS"
                     )
                     Text(
                         text = "$score pt",
@@ -429,7 +465,9 @@ private fun QuizGameArena(
             SketchCard(
                 cornerRadius = 15.dp,
                 shadowOffset = 3.5.dp,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset { IntOffset(if (selectedOption != null && selectedOption != currentQuestion.correctIndex) shakeOffsetPx.roundToInt() else 0, 0) }
             ) {
                 Column(
                     modifier = Modifier
@@ -489,9 +527,20 @@ private fun QuizGameArena(
             val isAnswered = selectedOption != null
             val isCorrectOpt = optIdx == currentQuestion.correctIndex
             val isPicked = optIdx == selectedOption
+            val optScale by animateFloatAsState(
+                targetValue = when {
+                    isAnswered && isCorrectOpt -> 1.02f
+                    else -> 1f
+                },
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "quiz_opt_scale_$optIdx"
+            )
             val bgColor = when {
                 !isAnswered -> MaterialTheme.colorScheme.surface
-                isCorrectOpt -> MatchaGreen.copy(alpha = 0.16f)
+                isCorrectOpt -> MatchaGreen.copy(alpha = 0.18f)
                 isPicked && !isCorrectOpt -> MaterialTheme.colorScheme.errorContainer
                 else -> MaterialTheme.colorScheme.surface
             }
@@ -509,46 +558,75 @@ private fun QuizGameArena(
                 onClick = if (!isAnswered) {
                     {
                         selectedOption = optIdx
+                        feedbackTrigger += 1
                         if (optIdx == currentQuestion.correctIndex) {
                             combo += 1
                             if (combo > maxCombo) maxCombo = combo
                             correctCount += 1
-                            score += 100 + (combo * 20)
+                            val gained = 100 + (combo * 20)
+                            lastPointsEarned = gained
+                            score += gained
+                            onPlayCorrect(combo)
                         } else {
                             combo = 0
+                            lastPointsEarned = 0
                             hearts = (hearts - 1).coerceAtLeast(0)
+                            wrongShakeTrigger += 1
+                            onPlayWrong()
                         }
                     }
                 } else null,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .scale(optScale)
+                    .offset { IntOffset(if (isPicked && !isCorrectOpt) shakeOffsetPx.roundToInt() else 0, 0) }
                     .testTag("game_option_$optIdx")
             ) {
-                Text(
-                    text = optText,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = optText,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isAnswered && (isCorrectOpt || isPicked)) {
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isCorrectOpt) MatchaGreen else ToriiVermilion,
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isCorrectOpt) Icons.Filled.Check else Icons.Filled.Close,
+                                    contentDescription = if (isCorrectOpt) "Benar" else "Salah",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
         if (selectedOption != null) {
             item {
                 val wasCorrect = selectedOption == currentQuestion.correctIndex
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = (if (wasCorrect) "Benar! " else "Kurang tepat. ") + currentQuestion.hintId,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
+                AnswerFeedbackBanner(
+                    visible = true,
+                    isCorrect = wasCorrect,
+                    combo = combo,
+                    pointsEarned = lastPointsEarned,
+                    explanation = currentQuestion.hintId,
+                    triggerKey = feedbackTrigger
+                )
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
                     onClick = {
@@ -582,7 +660,8 @@ private fun FlashcardDeckContent(
     onSpeakJapanese: (String, Boolean) -> Unit,
     onAddCustomCard: (String, String, String, String, String, String) -> Unit,
     onReviewCard: (StudyCard, Boolean) -> Unit,
-    onDeleteCard: (String) -> Unit
+    onDeleteCard: (String) -> Unit,
+    onPlayStrokeChime: () -> Unit = {}
 ) {
     var filterMode by remember { mutableIntStateOf(0) }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -788,6 +867,7 @@ private fun FlashcardDeckContent(
                             }
                             Button(
                                 onClick = {
+                                    onPlayStrokeChime()
                                     onReviewCard(activeCard, true)
                                     isFlipped = false
                                     activeDeckIdx = (safeDeckIdx + 1) % filteredCards.size

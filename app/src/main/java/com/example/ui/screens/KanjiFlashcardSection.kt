@@ -71,7 +71,8 @@ import com.example.util.JapaneseReadingHelper
 fun KanjiFlashcardSection(
     savedCards: List<StudyCard>,
     onSpeakJapanese: (String, Boolean) -> Unit,
-    onBookmarkKanji: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit
+    onBookmarkKanji: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit,
+    onPlayStrokeChime: () -> Unit = {}
 ) {
     val levelFilters = listOf("SEMUA", "N5", "N4", "N3", "N2", "N1")
     var selectedLevel by rememberSaveable { mutableStateOf("SEMUA") }
@@ -396,6 +397,7 @@ fun KanjiFlashcardSection(
                             }
                             Button(
                                 onClick = {
+                                    onPlayStrokeChime()
                                     masteredIds = masteredIds + activeKanji.id
                                     isFlipped = false
                                     activeIndex = (safeIdx + 1) % deck.size

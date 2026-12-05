@@ -12,6 +12,7 @@ import com.example.data.model.LeaderboardEntry
 import com.example.data.model.StudyCard
 import com.example.data.model.StudyTrack
 import com.example.data.model.UserProfile
+import com.example.util.PendingAttachment
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -747,18 +748,19 @@ class DojoRepository(
         authorLevel: Int,
         isSuperAdmin: Boolean,
         channel: CommunityChannel,
-        text: String
+        text: String,
+        attachment: PendingAttachment? = null
     ): Result<Unit> {
         var path = "community_messages"
         return try {
             val uid = requireUserId(userId)
             val safeText = text.trim().take(500)
-            require(safeText.isNotEmpty()) { "Pesan tidak boleh kosong." }
+            require(safeText.isNotEmpty() || attachment != null) { "Pesan atau lampiran tidak boleh kosong." }
             val safeAuthor = authorName.trim().take(80).ifEmpty { "Pelajar Nihongo" }
 
             val docRef = db.collection("community_messages").document()
             path = docRef.path
-            val payload = mapOf(
+            val payload = mutableMapOf<String, Any>(
                 "authorId" to uid,
                 "authorName" to safeAuthor,
                 "authorLevel" to authorLevel.coerceIn(1, 200).toLong(),
@@ -768,6 +770,16 @@ class DojoRepository(
                 "status" to "ACTIVE",
                 "createdAt" to FieldValue.serverTimestamp()
             )
+            if (attachment != null) {
+                require(attachment.sizeBytes in 1L..524_288L && attachment.base64Data.length <= 720_000) {
+                    "Ukuran file lampiran melebihi batas."
+                }
+                payload["attachmentType"] = attachment.type
+                payload["attachmentName"] = attachment.name.trim().take(140).ifEmpty { "lampiran" }
+                payload["attachmentMime"] = attachment.mimeType.trim().take(100)
+                payload["attachmentSizeBytes"] = attachment.sizeBytes
+                payload["attachmentData"] = attachment.base64Data
+            }
             docRef.set(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {

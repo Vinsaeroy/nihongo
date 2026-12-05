@@ -19,10 +19,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Lightbulb
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.curriculum.JftSswCurriculum
 import com.example.data.curriculum.JlptCurriculum
 import com.example.data.curriculum.KanaCurriculum
+import com.example.data.curriculum.KanaStrokeBank
 import com.example.data.curriculum.KotobaBank
 import com.example.data.model.GrammarEntry
 import com.example.data.model.KanaChar
@@ -84,15 +87,42 @@ fun LearnScreen(
     savedCards: List<StudyCard>,
     onToggleLessonCompleted: (String) -> Unit,
     onSpeakJapanese: (String, Boolean) -> Unit,
-    onBookmarkItem: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit
+    onSpeakWithRate: (String, Float) -> Unit = { text, rate -> onSpeakJapanese(text, rate < 0.8f) },
+    onSpeakDialogue: (List<String>, Float) -> Unit = { lines, rate ->
+        onSpeakJapanese(lines.joinToString("。"), rate < 0.8f)
+    },
+    onBookmarkItem: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit,
+    onPlayCorrect: (Int) -> Unit = {},
+    onPlayWrong: () -> Unit = {},
+    onPlayStrokeChime: () -> Unit = {}
 ) {
-    val tabs = listOf("Kana", "Kosakata", "Percakapan", "JLPT N5–N1", "JFT-Basic", "SSW Kerja", "Mensetsu SSW")
+    // Urutan belajar otodidak yang benar dari nol sampai siap wawancara kerja Jepang:
+    // 1. Kana -> 2. Kosakata -> 3. JLPT (Kanji & Tata Bahasa) -> 4. Percakapan -> 5. JFT-Basic -> 6. SSW -> 7. Mensetsu
+    val tabs = listOf(
+        "1. Kana",
+        "2. Kosakata",
+        "3. JLPT & Kanji",
+        "4. Percakapan",
+        "5. JFT A2",
+        "6. SSW Kerja",
+        "7. Mensetsu"
+    )
+    val stageHints = listOf(
+        "Tahap 1/7 • Kuasai huruf Hiragana & Katakana dulu agar bisa membaca semua materi.",
+        "Tahap 2/7 • Kumpulkan kosakata dasar sehari-hari + dengar pelafalan aslinya.",
+        "Tahap 3/7 • Pelajari pola kalimat (Bunpou) & Kanji bertahap dari N5 sampai N1.",
+        "Tahap 4/7 • Latihan percakapan pelan-pelan memakai kosakata & pola yang sudah dipelajari.",
+        "Tahap 5/7 • Siapkan materi resmi JFT-Basic A2 (Irodori) untuk syarat bahasa kerja Jepang.",
+        "Tahap 6/7 • Kuasai istilah kerja & SOP bidang keahlian SSW Tokutei Ginou.",
+        "Tahap 7/7 • Tahap akhir: siapkan naskah & latihan Mensetsu wawancara user Jepang."
+    )
+    val safeTab = selectedTabIndex.coerceIn(0, tabs.lastIndex)
     var searchQuery by remember { mutableStateOf("") }
     val savedJapaneseSet = remember(savedCards) { savedCards.map { it.japanese }.toSet() }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScrollableTabRow(
-            selectedTabIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex),
+            selectedTabIndex = safeTab,
             edgePadding = 16.dp,
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -100,13 +130,13 @@ fun LearnScreen(
         ) {
             tabs.forEachIndexed { index, title ->
                 Tab(
-                    selected = selectedTabIndex == index,
+                    selected = safeTab == index,
                     onClick = { onSelectTab(index) },
                     text = {
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = if (selectedTabIndex == index) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (safeTab == index) FontWeight.Bold else FontWeight.Medium
                         )
                     },
                     modifier = Modifier.testTag("learn_tab_$index")
@@ -114,16 +144,53 @@ fun LearnScreen(
             }
         }
 
-        if (selectedTabIndex in 1..5) {
+        // Panduan Alur Belajar agar pengguna tidak bingung urutan yang harus dipelajari
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stageHints[safeTab],
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                if (safeTab < tabs.lastIndex) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Lanjut →",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onSelectTab(safeTab + 1) }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .testTag("learn_next_stage_btn")
+                    )
+                }
+            }
+        }
+        SketchDivider()
+
+        if (safeTab in 1..5) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = {
                     Text(
-                        when (selectedTabIndex) {
+                        when (safeTab) {
                             1 -> "Cari kosakata (Jepang, romaji, arti Indonesia)..."
-                            2 -> "Cari percakapan, situasi, romaji, atau arti..."
-                            else -> "Cari kanji, kosakata, bunpou, atau arti..."
+                            2 -> "Cari kanji, bunpou, kosakata JLPT N5–N1..."
+                            3 -> "Cari percakapan, situasi, romaji, atau arti..."
+                            else -> "Cari materi, istilah kerja, atau arti..."
                         },
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -146,16 +213,19 @@ fun LearnScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
                     .testTag("learn_search_input")
             )
         }
 
-        when (selectedTabIndex) {
+        when (safeTab) {
             0 -> KanaMasterSection(
                 completedLessonIds = completedLessonIds,
                 onToggleLessonCompleted = onToggleLessonCompleted,
-                onSpeakJapanese = onSpeakJapanese
+                onSpeakJapanese = onSpeakJapanese,
+                onPlayCorrect = onPlayCorrect,
+                onPlayWrong = onPlayWrong,
+                onPlayStrokeChime = onPlayStrokeChime
             )
             1 -> KotobaDictionarySection(
                 query = searchQuery,
@@ -166,7 +236,7 @@ fun LearnScreen(
                 onSpeakJapanese = onSpeakJapanese,
                 onBookmarkItem = onBookmarkItem
             )
-            2 -> ConversationSection(
+            2 -> JlptSection(
                 query = searchQuery,
                 onClearSearch = { searchQuery = "" },
                 completedLessonIds = completedLessonIds,
@@ -175,13 +245,14 @@ fun LearnScreen(
                 onSpeakJapanese = onSpeakJapanese,
                 onBookmarkItem = onBookmarkItem
             )
-            3 -> JlptSection(
+            3 -> ConversationSection(
                 query = searchQuery,
                 onClearSearch = { searchQuery = "" },
                 completedLessonIds = completedLessonIds,
                 savedJapaneseSet = savedJapaneseSet,
                 onToggleLessonCompleted = onToggleLessonCompleted,
-                onSpeakJapanese = onSpeakJapanese,
+                onSpeakWithRate = onSpeakWithRate,
+                onSpeakDialogue = onSpeakDialogue,
                 onBookmarkItem = onBookmarkItem
             )
             4 -> JftBasicSection(
@@ -445,11 +516,15 @@ private fun KotobaDictionarySection(
 private fun KanaMasterSection(
     completedLessonIds: List<String>,
     onToggleLessonCompleted: (String) -> Unit,
-    onSpeakJapanese: (String, Boolean) -> Unit
+    onSpeakJapanese: (String, Boolean) -> Unit,
+    onPlayCorrect: (Int) -> Unit = {},
+    onPlayWrong: () -> Unit = {},
+    onPlayStrokeChime: () -> Unit = {}
 ) {
     var showKatakana by remember { mutableStateOf(false) }
     var kanaGroup by remember { mutableIntStateOf(0) }
     var selectedKana by remember { mutableStateOf<KanaChar>(KanaCurriculum.seionList.first()) }
+    var isWritingMode by remember { mutableStateOf(false) }
 
     val activeList = when (kanaGroup) {
         0 -> KanaCurriculum.seionList
@@ -464,6 +539,26 @@ private fun KanaMasterSection(
     }
     val isCompleted = lessonId in completedLessonIds
 
+    if (isWritingMode) {
+        BackHandler { isWritingMode = false }
+        KanaWritingStudio(
+            activeList = activeList,
+            selectedKana = selectedKana,
+            showKatakana = showKatakana,
+            onSelectKana = { selectedKana = it },
+            onToggleKatakana = { showKatakana = it },
+            onSpeakJapanese = onSpeakJapanese,
+            onPlayCorrect = onPlayCorrect,
+            onPlayWrong = onPlayWrong,
+            onPlayStrokeChime = onPlayStrokeChime,
+            onBackToChart = { isWritingMode = false }
+        )
+        return
+    }
+
+    val activeCharGlyph = if (showKatakana) selectedKana.katakana else selectedKana.hiragana
+    val strokeSpec = remember(activeCharGlyph) { KanaStrokeBank.getSpecFor(activeCharGlyph) }
+
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -471,6 +566,50 @@ private fun KanaMasterSection(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !isWritingMode,
+                        onClick = { isWritingMode = false },
+                        label = { Text("Tabel & Suara") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = !isWritingMode,
+                            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("kana_view_chart")
+                    )
+                    FilterChip(
+                        selected = isWritingMode,
+                        onClick = { isWritingMode = true },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Draw, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text("Cara Tulis & Latihan") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isWritingMode,
+                            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("kana_view_writing")
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -633,6 +772,42 @@ private fun KanaMasterSection(
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
+                        }
+                    }
+
+                    SketchDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Urutan Tulis: ${strokeSpec.strokes.size} Goresan",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = strokeSpec.overallTipId,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Button(
+                            onClick = { isWritingMode = true },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .height(42.dp)
+                                .testTag("kana_open_writing_btn")
+                        ) {
+                            Icon(Icons.Filled.Draw, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("Latihan Tulis", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }

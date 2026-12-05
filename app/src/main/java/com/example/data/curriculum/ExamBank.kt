@@ -29,6 +29,9 @@ data class ExamEvaluation(
 
 object ExamBank {
 
+    /** Total jumlah paket simulasi penuh (JFT-Basic + 5 SSW + JLPT N5–N1) tanpa memicu inisialisasi berat di Beranda. */
+    const val TOTAL_EXAMS = 11
+
     private val jftSectionRules = listOf(
         ExamSectionRule(code = "MOJI_GOI", label = "Sesi 1: Moji & Goi (文字・語彙)", maxScore = 60, passingScore = 0),
         ExamSectionRule(code = "KAIWA", label = "Sesi 2: Kaiwa & Hyougen (会話・表現)", maxScore = 60, passingScore = 0),

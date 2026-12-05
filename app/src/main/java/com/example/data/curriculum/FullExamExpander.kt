@@ -2,25 +2,13 @@ package com.example.data.curriculum
 
 import com.example.data.model.ExamBlueprint
 import com.example.data.model.ExamQuestion
-import com.example.data.model.GrammarEntry
-import com.example.data.model.KanjiEntry
-import com.example.data.model.VocabEntry
+import kotlin.math.abs
 import kotlin.random.Random
 
 /**
  * Mengembangkan seluruh 11 blueprint ujian (JFT-Basic A2, 5 SSW, JLPT N5–N1) menjadi
- * simulasi penuh berjumlah 45–70 soal sesuai kisi-kisi, komposisi seksi, dan durasi resmi:
- * - JFT-Basic A2: 50 soal • 60 menit (Moji-Goi 12, Kaiwa 12, Choukai 13, Dokkai 13)
- * - SSW Kaigo: 60 soal • 60 menit (Skills 45, Kaigo JP 15)
- * - SSW Gaishoku/Restoran: 45 soal • 80 menit (Sanitasi 15, Preparasi 15, Pelayanan 15)
- * - SSW Nougyou/Pertanian ASAT: 70 soal • 60 menit (Budidaya 35, Pestisida & K3 35)
- * - SSW Seizou/Manufaktur: 45 soal • 60 menit (K3 23, 5S & QC 22)
- * - SSW Shukuhaku/Perhotelan: 45 soal • 60 menit (Front Desk 23, Housekeeping 22)
- * - JLPT N5: 55 soal • 90 menit (Pengetahuan Bahasa & Dokkai 40, Choukai 15)
- * - JLPT N4: 55 soal • 115 menit (Pengetahuan Bahasa & Dokkai 40, Choukai 15)
- * - JLPT N3: 60 soal • 140 menit (Goi & Bunpou 25, Dokkai 17, Choukai 18)
- * - JLPT N2: 60 soal • 155 menit (Goi & Bunpou 25, Dokkai 18, Choukai 17)
- * - JLPT N1: 60 soal • 170 menit (Goi & Bunpou 25, Dokkai 18, Choukai 17)
+ * simulasi penuh berjumlah 45–70 soal sesuai kisi-kisi, komposisi seksi, dan durasi resmi.
+ * Menggunakan pemilihan distraktor deterministik O(1) agar instant (<5ms) tanpa lag UI.
  */
 internal object FullExamExpander {
 
@@ -133,47 +121,98 @@ internal object FullExamExpander {
         )
     )
 
+    // Pre-computed distinct pools (computed once lazily in O(N) instead of O(N^2) per question)
+    private val kanjiReadPool by lazy { JlptCurriculum.kanjiList.map { it.exampleReading }.distinct() }
+    private val kanjiMeanPool by lazy { JlptCurriculum.kanjiList.map { it.meaningId }.distinct() }
+    private val vocabMeanPool by lazy { KotobaBank.allVocab.map { it.meaningId }.distinct() }
+    private val vocabReadPool by lazy { KotobaBank.allVocab.map { "${it.reading} (${it.romaji})" }.distinct() }
+    private val vocabSentencePool by lazy { KotobaBank.allVocab.map { it.exampleSentenceId }.distinct() }
+    private val grammarMeanPool by lazy { JlptCurriculum.grammarList.map { it.meaningId }.distinct() }
+    private val grammarPatternPool by lazy { JlptCurriculum.grammarList.map { it.pattern }.distinct() }
+    private val allConvLines by lazy { ConversationBank.scenarios.flatMap { sc -> sc.lines.map { sc to it } } }
+    private val convMeanPool by lazy { allConvLines.map { it.second.meaningId }.distinct() }
+    private val allSswVocab by lazy { JftSswCurriculum.sswSectors.flatMap { it.vocabList } + KotobaBank.allVocab }
+    private val sswMeanPool by lazy { allSswVocab.map { it.meaningId }.distinct() }
+    private val sswReadPool by lazy { allSswVocab.map { "${it.reading} (${it.romaji})" }.distinct() }
+    private val allSafetyPhrases by lazy { JftSswCurriculum.sswSectors.flatMap { s -> s.safetyPhrases.map { s.code to it } } }
+    private val safetyMeanPool by lazy { allSafetyPhrases.map { it.second.second }.distinct() }
+
+    /**
+     * Picks [count] distinct distractors from [pool] in O(1) deterministic steps without copying or shuffling [pool].
+     */
+    private fun pickDistractors(
+        pool: List<String>,
+        exclude: String,
+        seed: Int,
+        count: Int = 3
+    ): List<String> {
+        val n = pool.size
+        if (n <= count) return emptyList()
+        val picked = ArrayList<String>(count)
+        val start = abs(seed) % n
+        val step = 1 + (abs(seed / 7) % (n - 1).coerceAtLeast(1))
+        var cursor = start
+        var attempts = 0
+        while (picked.size < count && attempts < n) {
+            val cand = pool[cursor]
+            if (cand != exclude && cand !in picked) {
+                picked.add(cand)
+            }
+            cursor = (cursor + step) % n
+            attempts++
+        }
+        // Fallback linear scan if stride hit a cycle
+        if (picked.size < count) {
+            for (i in 0 until n) {
+                val cand = pool[(start + i) % n]
+                if (cand != exclude && cand !in picked) {
+                    picked.add(cand)
+                    if (picked.size == count) break
+                }
+            }
+        }
+        return picked
+    }
+
     fun expand(base: ExamBlueprint): ExamBlueprint {
         val profile = officialProfiles[base.examType] ?: return base
-        val usedPrompts = HashSet<String>()
-        val usedIds = HashSet<String>()
+        val usedPrompts = HashSet<String>(128)
+        val usedIds = HashSet<String>(128)
         val curatedAll = (ExtraExamQuestionPool.forExam(base.examType) + ExtraSswQuestionPool.forSector(base.examType))
             .mapIndexed { idx, seed -> seed.toExamQuestion("${base.examType.lowercase()}_cur_${idx + 1}") }
 
-        val finalQuestions = mutableListOf<ExamQuestion>()
+        val finalQuestions = ArrayList<ExamQuestion>(72)
         profile.sections.forEach { secTarget ->
-            val sectionList = mutableListOf<ExamQuestion>()
+            val sectionList = ArrayList<ExamQuestion>(secTarget.targetCount)
 
             fun tryAdd(q: ExamQuestion): Boolean {
                 if (sectionList.size >= secTarget.targetCount) return false
                 val normKey = "${q.scoringGroup}|${q.japanesePrompt.trim()}|${q.promptId.trim()}"
-                if (normKey in usedPrompts) return false
+                if (!usedPrompts.add(normKey)) return false
                 var uniqueId = q.id
                 var bump = 1
-                while (uniqueId in usedIds) {
+                while (!usedIds.add(uniqueId)) {
                     uniqueId = "${q.id}_$bump"
                     bump++
                 }
-                usedPrompts.add(normKey)
-                usedIds.add(uniqueId)
                 sectionList.add(if (uniqueId == q.id) q else q.copy(id = uniqueId))
                 return true
             }
 
-            // 1. Masukkan semua soal bawaan blueprint untuk seksi ini terlebih dulu
-            base.questions.filter { it.scoringGroup == secTarget.scoringGroup }.forEach { tryAdd(it) }
+            base.questions.forEach { if (it.scoringGroup == secTarget.scoringGroup) tryAdd(it) }
+            curatedAll.forEach { if (it.scoringGroup == secTarget.scoringGroup) tryAdd(it) }
 
-            // 2. Masukkan soal tambahan terkurasi (domain SSW / Dokkai / Choukai / Kaiwa)
-            curatedAll.filter { it.scoringGroup == secTarget.scoringGroup }.forEach { tryAdd(it) }
-
-            // 3. Lengkapi sisa kuota seksi dari bank kurikulum lengkap (225 Kanji, 170+ Kotoba, 60 Bunpou, 10 Kaiwa, 5 SSW)
             if (sectionList.size < secTarget.targetCount) {
+                val needed = secTarget.targetCount - sectionList.size + 10
                 val synthesized = synthesizeForSection(
                     examType = base.examType,
                     secTarget = secTarget,
-                    needed = secTarget.targetCount - sectionList.size + 12
+                    needed = needed
                 )
-                synthesized.forEach { tryAdd(it) }
+                for (q in synthesized) {
+                    tryAdd(q)
+                    if (sectionList.size >= secTarget.targetCount) break
+                }
             }
 
             finalQuestions.addAll(sectionList)
@@ -191,7 +230,8 @@ internal object FullExamExpander {
         secTarget: SectionTarget,
         needed: Int
     ): List<ExamQuestion> {
-        val out = mutableListOf<ExamQuestion>()
+        val limit = needed.coerceAtLeast(16)
+        val out = ArrayList<ExamQuestion>(limit)
         val grp = secTarget.scoringGroup
         val sec = secTarget.displaySection
         val levelTag = when (examType) {
@@ -205,65 +245,55 @@ internal object FullExamExpander {
         }
 
         when {
-            // Audio Choukai & Listening sections -> gunakan percakapan riil + kalimat contoh bertema sebagai audio TTS
             grp == "CHOUKAI" || grp == "LISTENING" -> {
-                out += buildAudioDialogueQuestions(examType, sec, grp, levelTag)
-                out += buildAudioSentenceQuestions(examType, sec, grp, levelTag)
+                out += buildAudioDialogueQuestions(examType, sec, grp, levelTag, limit)
+                if (out.size < limit) out += buildAudioSentenceQuestions(examType, sec, grp, levelTag, limit - out.size)
             }
-
-            // Sesi Dokkai / Membaca (JFT & JLPT N3–N1) -> bacaan pendek kontekstual berbasis kalimat/memo/tata bahasa
             grp == "DOKKAI" || grp == "READ" -> {
-                out += buildReadingComprehensionQuestions(examType, sec, grp, levelTag)
-                out += buildGrammarContextQuestions(examType, sec, grp, levelTag)
-                out += buildVocabContextQuestions(examType, sec, grp, levelTag)
+                out += buildReadingComprehensionQuestions(examType, sec, grp, levelTag, limit)
+                if (out.size < limit) out += buildGrammarContextQuestions(examType, sec, grp, levelTag, limit - out.size)
+                if (out.size < limit) out += buildVocabContextQuestions(examType, sec, grp, levelTag, limit - out.size)
             }
-
-            // Sesi Kaiwa & Hyougen (JFT) -> dialog situasional & frasa komunikasi kerja/harian
             grp == "KAIWA" -> {
-                out += buildConversationResponseQuestions(examType, sec, grp)
-                out += buildGrammarContextQuestions(examType, sec, grp, "N4")
-                out += buildSafetyAndWorkPhraseQuestions(examType, sec, grp, null)
+                out += buildConversationResponseQuestions(examType, sec, grp, limit)
+                if (out.size < limit) out += buildGrammarContextQuestions(examType, sec, grp, "N4", limit - out.size)
+                if (out.size < limit) out += buildSafetyAndWorkPhraseQuestions(examType, sec, grp, null, limit - out.size)
             }
-
-            // Seksi SSW -> prioritaskan kosakata & frasa SOP sektor terkait, lalu Kanji & konteks kerja Jepang
             examType.startsWith("SSW_") -> {
-                out += buildSswSectorQuestions(examType, sec, grp)
-                out += buildSafetyAndWorkPhraseQuestions(examType, sec, grp, examType)
-                out += buildAudioDialogueQuestions(examType, sec, grp, "SSW")
-                out += buildVocabContextQuestions(examType, sec, grp, "SSW")
-                out += buildKanjiQuestions(examType, sec, grp, "N4")
-                out += buildGrammarContextQuestions(examType, sec, grp, "N4")
+                out += buildSswSectorQuestions(examType, sec, grp, limit)
+                if (out.size < limit) out += buildSafetyAndWorkPhraseQuestions(examType, sec, grp, examType, limit - out.size)
+                if (out.size < limit) out += buildAudioDialogueQuestions(examType, sec, grp, "SSW", limit - out.size)
+                if (out.size < limit) out += buildVocabContextQuestions(examType, sec, grp, "SSW", limit - out.size)
+                if (out.size < limit) out += buildKanjiQuestions(examType, sec, grp, "N4", limit - out.size)
+                if (out.size < limit) out += buildGrammarContextQuestions(examType, sec, grp, "N4", limit - out.size)
             }
-
-            // Moji-Goi / Pengetahuan Bahasa (JFT & JLPT N5–N1) -> campuran seimbang Kanji, Vocab Konteks, dan Bunpou
             else -> {
-                out += buildKanjiQuestions(examType, sec, grp, levelTag)
-                out += buildVocabContextQuestions(examType, sec, grp, levelTag)
-                out += buildGrammarContextQuestions(examType, sec, grp, levelTag)
-                if (grp == "LANG_READ") {
-                    out += buildReadingComprehensionQuestions(examType, sec, grp, levelTag)
+                val slice = (limit / 3).coerceAtLeast(8)
+                out += buildKanjiQuestions(examType, sec, grp, levelTag, slice)
+                out += buildVocabContextQuestions(examType, sec, grp, levelTag, slice)
+                out += buildGrammarContextQuestions(examType, sec, grp, levelTag, slice)
+                if (grp == "LANG_READ" && out.size < limit) {
+                    out += buildReadingComprehensionQuestions(examType, sec, grp, levelTag, limit - out.size)
                 }
             }
         }
-        return out.take(needed.coerceAtLeast(16))
+        return out
     }
 
     private fun buildKanjiQuestions(
         examType: String,
         sec: String,
         grp: String,
-        levelTag: String
+        levelTag: String,
+        maxCount: Int
     ): List<ExamQuestion> {
         val allKanji = JlptCurriculum.kanjiList
         val prioritized = (allKanji.filter { it.level == levelTag } +
             allKanji.filter { it.level != levelTag }).distinctBy { it.character }
-        val result = mutableListOf<ExamQuestion>()
-        prioritized.forEachIndexed { idx, kj ->
-            val distractorsRead = allKanji.filter { it.character != kj.character && it.exampleReading != kj.exampleReading }
-                .shuffled(Random(kj.id.hashCode() + idx))
-                .map { it.exampleReading }
-                .distinct()
-                .take(3)
+        val result = ArrayList<ExamQuestion>(maxCount)
+        for ((idx, kj) in prioritized.withIndex()) {
+            if (result.size >= maxCount) break
+            val distractorsRead = pickDistractors(kanjiReadPool, kj.exampleReading, kj.id.hashCode() + idx * 17)
             if (distractorsRead.size == 3) {
                 result += makeShuffled(
                     id = "${examType.lowercase()}_kj_r_${kj.id}",
@@ -277,12 +307,8 @@ internal object FullExamExpander {
                     explanationId = "${kj.exampleJp} dibaca ${kj.exampleReading} = ${kj.exampleMeaning}. Kanji ${kj.character} (${kj.level}): On '${kj.onyomi}', Kun '${kj.kunyomi}' (${kj.meaningId})."
                 )
             }
-
-            val distractorsMean = allKanji.filter { it.character != kj.character && it.meaningId != kj.meaningId }
-                .shuffled(Random(kj.id.hashCode() * 7 + idx))
-                .map { it.meaningId }
-                .distinct()
-                .take(3)
+            if (result.size >= maxCount) break
+            val distractorsMean = pickDistractors(kanjiMeanPool, kj.meaningId, kj.id.hashCode() * 7 + idx * 23)
             if (distractorsMean.size == 3) {
                 result += makeShuffled(
                     id = "${examType.lowercase()}_kj_m_${kj.id}",
@@ -304,18 +330,16 @@ internal object FullExamExpander {
         examType: String,
         sec: String,
         grp: String,
-        levelTag: String
+        levelTag: String,
+        maxCount: Int
     ): List<ExamQuestion> {
         val allVocab = KotobaBank.allVocab
         val prioritized = (allVocab.filter { it.level == levelTag } +
             allVocab.filter { it.level != levelTag }).distinctBy { it.japanese }
-        val result = mutableListOf<ExamQuestion>()
-        prioritized.forEachIndexed { idx, vc ->
-            val distractorsMeaning = allVocab.filter { it.japanese != vc.japanese && it.meaningId != vc.meaningId }
-                .shuffled(Random(vc.id.hashCode() + idx * 13))
-                .map { it.meaningId }
-                .distinct()
-                .take(3)
+        val result = ArrayList<ExamQuestion>(maxCount)
+        for ((idx, vc) in prioritized.withIndex()) {
+            if (result.size >= maxCount) break
+            val distractorsMeaning = pickDistractors(vocabMeanPool, vc.meaningId, vc.id.hashCode() + idx * 13)
             if (distractorsMeaning.size == 3) {
                 result += makeShuffled(
                     id = "${examType.lowercase()}_vc_m_${vc.id}",
@@ -329,12 +353,10 @@ internal object FullExamExpander {
                     explanationId = "${vc.japanese} (${vc.reading} / ${vc.romaji}) = ${vc.meaningId}. Terjemahan: ${vc.exampleSentenceId}"
                 )
             }
+            if (result.size >= maxCount) break
             if (vc.japanese != vc.reading) {
-                val distractorsRead = allVocab.filter { it.japanese != vc.japanese && it.reading != vc.reading }
-                    .shuffled(Random(vc.id.hashCode() * 19 + idx))
-                    .map { "${it.reading} (${it.romaji})" }
-                    .distinct()
-                    .take(3)
+                val correctRead = "${vc.reading} (${vc.romaji})"
+                val distractorsRead = pickDistractors(vocabReadPool, correctRead, vc.id.hashCode() * 19 + idx * 11)
                 if (distractorsRead.size == 3) {
                     result += makeShuffled(
                         id = "${examType.lowercase()}_vc_r_${vc.id}",
@@ -343,7 +365,7 @@ internal object FullExamExpander {
                         subTypeLabel = "Moji-Goi • Cara Baca Kosakata (読み)",
                         promptId = "Pilih cara baca paling tepat untuk kata dalam kalimat ini:",
                         japanesePrompt = "${vc.exampleSentenceJp}\nKata yang ditanyakan: 【${vc.japanese}】",
-                        correct = "${vc.reading} (${vc.romaji})",
+                        correct = correctRead,
                         distractors = distractorsRead,
                         explanationId = "${vc.japanese} dibaca ${vc.reading} (${vc.romaji}) yang berarti '${vc.meaningId}'."
                     )
@@ -357,18 +379,16 @@ internal object FullExamExpander {
         examType: String,
         sec: String,
         grp: String,
-        levelTag: String
+        levelTag: String,
+        maxCount: Int
     ): List<ExamQuestion> {
         val allGrammar = JlptCurriculum.grammarList
         val prioritized = (allGrammar.filter { it.level == levelTag } +
             allGrammar.filter { it.level != levelTag }).distinctBy { it.pattern }
-        val result = mutableListOf<ExamQuestion>()
-        prioritized.forEachIndexed { idx, gr ->
-            val distractors = allGrammar.filter { it.id != gr.id && it.meaningId != gr.meaningId }
-                .shuffled(Random(gr.id.hashCode() + idx * 17))
-                .map { it.meaningId }
-                .distinct()
-                .take(3)
+        val result = ArrayList<ExamQuestion>(maxCount)
+        for ((idx, gr) in prioritized.withIndex()) {
+            if (result.size >= maxCount) break
+            val distractors = pickDistractors(grammarMeanPool, gr.meaningId, gr.id.hashCode() + idx * 17)
             if (distractors.size == 3) {
                 result += makeShuffled(
                     id = "${examType.lowercase()}_gr_m_${gr.id}",
@@ -382,12 +402,8 @@ internal object FullExamExpander {
                     explanationId = "${gr.pattern} (${gr.level}) = ${gr.meaningId}. Rumus: ${gr.formula}. Arti contoh: ${gr.exampleId}"
                 )
             }
-
-            val patternDistractors = allGrammar.filter { it.id != gr.id }
-                .shuffled(Random(gr.id.hashCode() * 23 + idx))
-                .map { it.pattern }
-                .distinct()
-                .take(3)
+            if (result.size >= maxCount) break
+            val patternDistractors = pickDistractors(grammarPatternPool, gr.pattern, gr.id.hashCode() * 23 + idx * 7)
             if (patternDistractors.size == 3) {
                 result += makeShuffled(
                     id = "${examType.lowercase()}_gr_p_${gr.id}",
@@ -409,18 +425,16 @@ internal object FullExamExpander {
         examType: String,
         sec: String,
         grp: String,
-        levelTag: String
+        levelTag: String,
+        maxCount: Int
     ): List<ExamQuestion> {
         val allVocab = KotobaBank.allVocab
         val prioritized = (allVocab.filter { it.level == levelTag } +
             allVocab.filter { it.level != levelTag }).distinctBy { it.exampleSentenceJp }
-        val result = mutableListOf<ExamQuestion>()
-        prioritized.forEachIndexed { idx, vc ->
-            val distractors = allVocab.filter { it.exampleSentenceId != vc.exampleSentenceId }
-                .shuffled(Random(vc.id.hashCode() * 29 + idx))
-                .map { it.exampleSentenceId }
-                .distinct()
-                .take(3)
+        val result = ArrayList<ExamQuestion>(maxCount)
+        for ((idx, vc) in prioritized.withIndex()) {
+            if (result.size >= maxCount) break
+            val distractors = pickDistractors(vocabSentencePool, vc.exampleSentenceId, vc.id.hashCode() * 29 + idx * 13)
             if (distractors.size == 3) {
                 result += makeShuffled(
                     id = "${examType.lowercase()}_rd_${vc.id}",
@@ -441,18 +455,14 @@ internal object FullExamExpander {
     private fun buildConversationResponseQuestions(
         examType: String,
         sec: String,
-        grp: String
+        grp: String,
+        maxCount: Int
     ): List<ExamQuestion> {
-        val allLines = ConversationBank.scenarios.flatMap { sc ->
-            sc.lines.map { sc to it }
-        }
-        val result = mutableListOf<ExamQuestion>()
-        allLines.forEachIndexed { idx, (sc, line) ->
-            val distractors = allLines.filter { it.second.meaningId != line.meaningId }
-                .shuffled(Random(line.japanese.hashCode() + idx * 11))
-                .map { it.second.meaningId }
-                .distinct()
-                .take(3)
+        val result = ArrayList<ExamQuestion>(maxCount)
+        for ((idx, pair) in allConvLines.withIndex()) {
+            if (result.size >= maxCount) break
+            val (sc, line) = pair
+            val distractors = pickDistractors(convMeanPool, line.meaningId, line.japanese.hashCode() + idx * 11)
             if (distractors.size == 3) {
                 result += makeShuffled(
                     id = "${examType.lowercase()}_kw_${sc.id}_$idx",
@@ -474,19 +484,17 @@ internal object FullExamExpander {
         examType: String,
         sec: String,
         grp: String,
-        levelTag: String
+        levelTag: String,
+        maxCount: Int
     ): List<ExamQuestion> {
-        val allLines = ConversationBank.scenarios.flatMap { sc -> sc.lines.map { sc to it } }
         val prioritized = if (levelTag == "SSW") {
-            allLines.sortedByDescending { it.first.category.contains("SSW") }
-        } else allLines
-        val result = mutableListOf<ExamQuestion>()
-        prioritized.forEachIndexed { idx, (sc, line) ->
-            val distractors = allLines.filter { it.second.meaningId != line.meaningId }
-                .shuffled(Random(line.japanese.hashCode() * 31 + idx))
-                .map { it.second.meaningId }
-                .distinct()
-                .take(3)
+            allConvLines.sortedByDescending { it.first.category.contains("SSW") }
+        } else allConvLines
+        val result = ArrayList<ExamQuestion>(maxCount)
+        for ((idx, pair) in prioritized.withIndex()) {
+            if (result.size >= maxCount) break
+            val (sc, line) = pair
+            val distractors = pickDistractors(convMeanPool, line.meaningId, line.japanese.hashCode() * 31 + idx * 17)
             if (distractors.size == 3) {
                 result += makeShuffled(
                     id = "${examType.lowercase()}_aud_d_${sc.id}_$idx",
@@ -509,17 +517,15 @@ internal object FullExamExpander {
         examType: String,
         sec: String,
         grp: String,
-        levelTag: String
+        levelTag: String,
+        maxCount: Int
     ): List<ExamQuestion> {
         val allVocab = KotobaBank.allVocab
         val prioritized = (allVocab.filter { it.level == levelTag } + allVocab).distinctBy { it.exampleSentenceJp }
-        val result = mutableListOf<ExamQuestion>()
-        prioritized.forEachIndexed { idx, vc ->
-            val distractors = allVocab.filter { it.exampleSentenceId != vc.exampleSentenceId }
-                .shuffled(Random(vc.id.hashCode() * 37 + idx))
-                .map { it.exampleSentenceId }
-                .distinct()
-                .take(3)
+        val result = ArrayList<ExamQuestion>(maxCount)
+        for ((idx, vc) in prioritized.withIndex()) {
+            if (result.size >= maxCount) break
+            val distractors = pickDistractors(vocabSentencePool, vc.exampleSentenceId, vc.id.hashCode() * 37 + idx * 11)
             if (distractors.size == 3) {
                 result += makeShuffled(
                     id = "${examType.lowercase()}_aud_s_${vc.id}",
@@ -541,17 +547,14 @@ internal object FullExamExpander {
     private fun buildSswSectorQuestions(
         examType: String,
         sec: String,
-        grp: String
+        grp: String,
+        maxCount: Int
     ): List<ExamQuestion> {
         val sector = JftSswCurriculum.sswSectors.firstOrNull { it.code == examType } ?: return emptyList()
-        val allSswVocab = JftSswCurriculum.sswSectors.flatMap { it.vocabList } + KotobaBank.allVocab
-        val result = mutableListOf<ExamQuestion>()
-        sector.vocabList.forEachIndexed { idx, vc ->
-            val distractorsMeaning = allSswVocab.filter { it.japanese != vc.japanese && it.meaningId != vc.meaningId }
-                .shuffled(Random(vc.id.hashCode() + idx * 7))
-                .map { it.meaningId }
-                .distinct()
-                .take(3)
+        val result = ArrayList<ExamQuestion>(maxCount)
+        for ((idx, vc) in sector.vocabList.withIndex()) {
+            if (result.size >= maxCount) break
+            val distractorsMeaning = pickDistractors(sswMeanPool, vc.meaningId, vc.id.hashCode() + idx * 7)
             if (distractorsMeaning.size == 3) {
                 result += makeShuffled(
                     id = "${examType.lowercase()}_ssw_m_${vc.id}",
@@ -565,23 +568,23 @@ internal object FullExamExpander {
                     explanationId = "${vc.japanese} (${vc.romaji}) = ${vc.meaningId}. Contoh: ${vc.exampleSentenceId}"
                 )
             }
-            val distractorsRead = allSswVocab.filter { it.japanese != vc.japanese && it.reading != vc.reading }
-                .shuffled(Random(vc.id.hashCode() * 13 + idx))
-                .map { "${it.reading} (${it.romaji})" }
-                .distinct()
-                .take(3)
-            if (distractorsRead.size == 3 && vc.japanese != vc.reading) {
-                result += makeShuffled(
-                    id = "${examType.lowercase()}_ssw_r_${vc.id}",
-                    section = sec,
-                    scoringGroup = grp,
-                    subTypeLabel = "Cara Baca Istilah SSW (専門用語読み)",
-                    promptId = "Bagaimana cara membaca istilah lapangan SSW berikut?",
-                    japanesePrompt = "【${vc.japanese}】\nArti: ${vc.meaningId}",
-                    correct = "${vc.reading} (${vc.romaji})",
-                    distractors = distractorsRead,
-                    explanationId = "${vc.japanese} dibaca ${vc.reading} (${vc.romaji}) = ${vc.meaningId}."
-                )
+            if (result.size >= maxCount) break
+            if (vc.japanese != vc.reading) {
+                val correctRead = "${vc.reading} (${vc.romaji})"
+                val distractorsRead = pickDistractors(sswReadPool, correctRead, vc.id.hashCode() * 13 + idx * 19)
+                if (distractorsRead.size == 3) {
+                    result += makeShuffled(
+                        id = "${examType.lowercase()}_ssw_r_${vc.id}",
+                        section = sec,
+                        scoringGroup = grp,
+                        subTypeLabel = "Cara Baca Istilah SSW (専門用語読み)",
+                        promptId = "Bagaimana cara membaca istilah lapangan SSW berikut?",
+                        japanesePrompt = "【${vc.japanese}】\nArti: ${vc.meaningId}",
+                        correct = correctRead,
+                        distractors = distractorsRead,
+                        explanationId = "${vc.japanese} dibaca ${vc.reading} (${vc.romaji}) = ${vc.meaningId}."
+                    )
+                }
             }
         }
         return result
@@ -591,20 +594,18 @@ internal object FullExamExpander {
         examType: String,
         sec: String,
         grp: String,
-        sectorCode: String?
+        sectorCode: String?,
+        maxCount: Int
     ): List<ExamQuestion> {
-        val allPhrases = JftSswCurriculum.sswSectors.flatMap { s -> s.safetyPhrases.map { s.code to it } }
         val prioritized = if (sectorCode != null) {
-            allPhrases.sortedByDescending { it.first == sectorCode }
-        } else allPhrases
-        val result = mutableListOf<ExamQuestion>()
-        prioritized.forEachIndexed { idx, (code, pair) ->
+            allSafetyPhrases.sortedByDescending { it.first == sectorCode }
+        } else allSafetyPhrases
+        val result = ArrayList<ExamQuestion>(maxCount)
+        for ((idx, item) in prioritized.withIndex()) {
+            if (result.size >= maxCount) break
+            val (code, pair) = item
             val (jp, mean) = pair
-            val distractors = allPhrases.filter { it.second.second != mean }
-                .shuffled(Random(jp.hashCode() + idx * 5))
-                .map { it.second.second }
-                .distinct()
-                .take(3)
+            val distractors = pickDistractors(safetyMeanPool, mean, jp.hashCode() + idx * 5)
             if (distractors.size == 3) {
                 result += makeShuffled(
                     id = "${examType.lowercase()}_sop_${code.lowercase()}_$idx",

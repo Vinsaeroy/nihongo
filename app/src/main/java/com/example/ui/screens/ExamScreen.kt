@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
@@ -64,22 +66,28 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.curriculum.ExamBank
 import com.example.data.curriculum.ExamEvaluation
 import com.example.data.model.ExamAttempt
 import com.example.data.model.ExamBlueprint
+import com.example.ui.components.AnimatedResultStamp
+import com.example.ui.components.AnswerFeedbackBanner
+import com.example.ui.components.CelebrationBurstCanvas
 import com.example.ui.components.EmptyDojoCard
 import com.example.ui.components.LevelBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SketchCard
 import com.example.ui.components.SketchDivider
+import com.example.ui.components.rememberShakeOffsetPx
 import com.example.ui.theme.KintsugiGold
 import com.example.ui.theme.MatchaGreen
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ToriiVermilion
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 private sealed interface ExamScreenMode {
     data object Hub : ExamScreenMode
@@ -106,7 +114,10 @@ fun ExamScreen(
         totalQuestions: Int,
         passed: Boolean,
         durationSeconds: Int
-    ) -> Unit
+    ) -> Unit,
+    onPlayCorrect: (Int) -> Unit = {},
+    onPlayWrong: () -> Unit = {},
+    onPlayVictory: () -> Unit = {}
 ) {
     var mode by remember { mutableStateOf<ExamScreenMode>(ExamScreenMode.Hub) }
 
@@ -119,6 +130,8 @@ fun ExamScreen(
         is ExamScreenMode.Running -> ExamRunnerContent(
             blueprint = current.blueprint,
             onSpeakJapanese = onSpeakJapanese,
+            onPlayCorrect = onPlayCorrect,
+            onPlayWrong = onPlayWrong,
             onExit = {
                 onStopAudio()
                 mode = ExamScreenMode.Hub
@@ -149,6 +162,8 @@ fun ExamScreen(
         is ExamScreenMode.Result -> ExamResultContent(
             result = current,
             onSpeakJapanese = onSpeakJapanese,
+            onPlayVictory = onPlayVictory,
+            onPlayWrong = onPlayWrong,
             onBackToHub = {
                 onStopAudio()
                 mode = ExamScreenMode.Hub
@@ -400,6 +415,8 @@ private fun ExamHubContent(
 private fun ExamRunnerContent(
     blueprint: ExamBlueprint,
     onSpeakJapanese: (String, Boolean) -> Unit,
+    onPlayCorrect: (Int) -> Unit = {},
+    onPlayWrong: () -> Unit = {},
     onExit: () -> Unit,
     onSubmit: (Map<Int, Int>, Int) -> Unit
 ) {
@@ -411,6 +428,10 @@ private fun ExamRunnerContent(
     var showTranscript by remember(currentIndex) { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
     var showSubmitConfirm by remember { mutableStateOf(false) }
+    var instantCheckMode by remember(blueprint.examType) { mutableStateOf(true) }
+    var wrongShakeTrigger by remember(blueprint.examType) { mutableIntStateOf(0) }
+    var feedbackTrigger by remember(blueprint.examType) { mutableIntStateOf(0) }
+    val shakeOffsetPx = rememberShakeOffsetPx(wrongShakeTrigger)
     val pillListState = rememberLazyListState()
 
     BackHandler { showExitConfirm = true }
@@ -537,6 +558,33 @@ private fun ExamRunnerContent(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                             )
                         }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (instantCheckMode) "Suara & koreksi langsung aktif" else "Mode ujian asli (cek di akhir)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (instantCheckMode) MatchaGreen.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, if (instantCheckMode) MatchaGreen else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .clickable { instantCheckMode = !instantCheckMode }
+                            .testTag("exam_instant_check_toggle")
+                    ) {
+                        Text(
+                            text = if (instantCheckMode) "Cek Langsung: ON" else "Cek Langsung: OFF",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (instantCheckMode) MatchaGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
@@ -720,16 +768,46 @@ private fun ExamRunnerContent(
             }
 
             itemsIndexed(question.options) { optIdx, optionText ->
-                val isSelected = selectedAnswers[currentIndex] == optIdx
+                val pickedForQuestion = selectedAnswers[currentIndex]
+                val isSelected = pickedForQuestion == optIdx
+                val showFeedbackColors = instantCheckMode && pickedForQuestion != null
+                val isCorrectOpt = optIdx == question.correctIndex
+                val isWrongPicked = showFeedbackColors && isSelected && !isCorrectOpt
                 val optionLetter = listOf("A", "B", "C", "D").getOrElse(optIdx) { "${optIdx + 1}" }
+
+                val cardContainerColor = when {
+                    showFeedbackColors && isCorrectOpt -> MatchaGreen.copy(alpha = 0.16f)
+                    isWrongPicked -> MaterialTheme.colorScheme.errorContainer
+                    isSelected -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.surface
+                }
+                val cardBorderColor = when {
+                    showFeedbackColors && isCorrectOpt -> MatchaGreen
+                    isWrongPicked -> ToriiVermilion
+                    isSelected -> MaterialTheme.colorScheme.outline
+                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                }
+
                 SketchCard(
                     cornerRadius = 12.dp,
                     shadowOffset = if (isSelected) 3.dp else 2.dp,
-                    containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                    borderColor = if (isSelected) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
-                    onClick = { selectedAnswers[currentIndex] = optIdx },
+                    containerColor = cardContainerColor,
+                    borderColor = cardBorderColor,
+                    onClick = {
+                        selectedAnswers[currentIndex] = optIdx
+                        if (instantCheckMode) {
+                            feedbackTrigger += 1
+                            if (optIdx == question.correctIndex) {
+                                onPlayCorrect(1)
+                            } else {
+                                wrongShakeTrigger += 1
+                                onPlayWrong()
+                            }
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .offset { IntOffset(if (isWrongPicked) shakeOffsetPx.roundToInt() else 0, 0) }
                         .testTag("exam_option_$optIdx")
                 ) {
                     Row(
@@ -740,16 +818,30 @@ private fun ExamRunnerContent(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            color = when {
+                                showFeedbackColors && isCorrectOpt -> MatchaGreen
+                                isWrongPicked -> ToriiVermilion
+                                isSelected -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            },
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = optionLetter,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                )
+                                if (showFeedbackColors && (isCorrectOpt || isWrongPicked)) {
+                                    Icon(
+                                        imageVector = if (isCorrectOpt) Icons.Filled.Check else Icons.Filled.Close,
+                                        contentDescription = if (isCorrectOpt) "Benar" else "Salah",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        text = optionLetter,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.width(12.dp))
@@ -759,6 +851,18 @@ private fun ExamRunnerContent(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
+                }
+            }
+
+            if (instantCheckMode && selectedAnswers[currentIndex] != null) {
+                item {
+                    val wasCorrect = selectedAnswers[currentIndex] == question.correctIndex
+                    AnswerFeedbackBanner(
+                        visible = true,
+                        isCorrect = wasCorrect,
+                        explanation = question.explanationId,
+                        triggerKey = feedbackTrigger
+                    )
                 }
             }
         }
@@ -824,6 +928,8 @@ private fun ExamRunnerContent(
 private fun ExamResultContent(
     result: ExamScreenMode.Result,
     onSpeakJapanese: (String, Boolean) -> Unit,
+    onPlayVictory: () -> Unit = {},
+    onPlayWrong: () -> Unit = {},
     onBackToHub: () -> Unit,
     onRetry: () -> Unit
 ) {
@@ -831,32 +937,36 @@ private fun ExamResultContent(
 
     val eval = result.evaluation
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("exam_result_list"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            SketchCard(
-                cornerRadius = 16.dp,
-                shadowOffset = 4.dp,
-                borderColor = if (eval.passed) MatchaGreen else MaterialTheme.colorScheme.outline,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+    LaunchedEffect(result) {
+        if (eval.passed) onPlayVictory() else onPlayWrong()
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("exam_result_list"),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                SketchCard(
+                    cornerRadius = 16.dp,
+                    shadowOffset = 4.dp,
+                    borderColor = if (eval.passed) MatchaGreen else MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    LevelBadge(
-                        text = if (eval.passed) "合格 • LULUS" else "不合格 • PERLU LATIHAN",
-                        containerColor = if (eval.passed) MatchaGreen.copy(alpha = 0.16f) else ToriiVermilion.copy(alpha = 0.16f),
-                        contentColor = if (eval.passed) MatchaGreen else ToriiVermilion
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AnimatedResultStamp(
+                            passed = eval.passed,
+                            label = if (eval.passed) "合格 • LULUS" else "不合格 • PERLU LATIHAN"
+                        )
                     if (!eval.cefrBadge.isNullOrBlank()) {
                         LevelBadge(
                             text = "Referensi Resmi: ${eval.cefrBadge}",
@@ -1064,5 +1174,11 @@ private fun ExamResultContent(
                 }
             }
         }
+        }
+        CelebrationBurstCanvas(
+            isSuccess = eval.passed,
+            triggerKey = eval.totalScore + 1,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }

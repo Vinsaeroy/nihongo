@@ -7,10 +7,12 @@ import java.util.Locale
 
 /**
  * Lifecycle-safe wrapper around Android's built-in TextToSpeech engine
- * configured for Japanese pronunciation (Locale.JAPANESE) with adjustable speed.
+ * configured for Japanese pronunciation (Locale.JAPANESE) with adjustable speed
+ * and natural inter-line pauses for slow beginner dialogue shadowing.
  */
 class JapaneseTtsManager(context: Context) {
     private var tts: TextToSpeech? = null
+
     @Volatile
     var isReady: Boolean = false
         private set
@@ -42,13 +44,45 @@ class JapaneseTtsManager(context: Context) {
     }
 
     fun speak(japaneseText: String, slow: Boolean = false) {
+        speakWithRate(japaneseText, if (slow) 0.62f else 0.90f)
+    }
+
+    fun speakWithRate(japaneseText: String, rate: Float) {
         val engine = tts ?: return
         if (!isReady || japaneseText.isBlank()) return
         try {
-            engine.setSpeechRate(if (slow) 0.68f else 0.96f)
+            engine.setSpeechRate(rate.coerceIn(0.42f, 1.15f))
             engine.speak(japaneseText, TextToSpeech.QUEUE_FLUSH, null, "jp_${System.currentTimeMillis()}")
         } catch (e: Exception) {
             Log.w("JapaneseTTS", "Failed to speak Japanese text: ${e.message}")
+        }
+    }
+
+    /**
+     * Speaks a multi-turn dialogue line-by-line at a clear learner speed with a
+     * breathing pause between each speaker turn so beginners can easily follow and shadow.
+     */
+    fun speakDialogueLines(
+        lines: List<String>,
+        rate: Float = 0.62f,
+        pauseMs: Long = 700L
+    ) {
+        val engine = tts ?: return
+        val cleanLines = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        if (!isReady || cleanLines.isEmpty()) return
+        try {
+            engine.stop()
+            engine.setSpeechRate(rate.coerceIn(0.42f, 1.15f))
+            val baseId = System.currentTimeMillis()
+            cleanLines.forEachIndexed { idx, line ->
+                val queueMode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                engine.speak(line, queueMode, null, "jp_dlg_${baseId}_$idx")
+                if (idx < cleanLines.lastIndex && pauseMs > 0L) {
+                    engine.playSilentUtterance(pauseMs, TextToSpeech.QUEUE_ADD, "jp_pause_${baseId}_$idx")
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("JapaneseTTS", "Failed to speak Japanese dialogue: ${e.message}")
         }
     }
 

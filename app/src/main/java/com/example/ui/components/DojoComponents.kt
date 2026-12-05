@@ -37,15 +37,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -58,37 +58,47 @@ import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.SumiIndigo
 import com.example.ui.theme.ToriiVermilion
 
+private val SketchDashEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 8f), 0f)
+private val SectionAccentDashEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 4f), 0f)
+private val EmptyBadgeDashEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 6f), 0f)
+
 /**
- * Tactile dot-grid sketchbook background painted directly on Canvas so the grey
- * canvas feels like an architectural Japanese study notebook rather than flat grey.
+ * Lightweight cached dot-grid sketchbook background rendered in a single batched
+ * drawPoints call so scrolling stays locked at a smooth 60fps.
  */
 fun Modifier.sketchDotGridBackground(): Modifier = composed {
     val bgColor = MaterialTheme.colorScheme.background
     val dotColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
     this
         .background(bgColor)
-        .drawBehind {
-            val stepPx = 22.dp.toPx()
-            val radiusPx = 1.dp.toPx()
+        .drawWithCache {
+            val stepPx = 28.dp.toPx()
+            val strokePx = 2.dp.toPx()
+            val points = ArrayList<Offset>()
             var y = stepPx / 2f
             while (y < size.height) {
                 var x = stepPx / 2f
                 while (x < size.width) {
-                    drawCircle(
-                        color = dotColor,
-                        radius = radiusPx,
-                        center = Offset(x, y)
-                    )
+                    points.add(Offset(x, y))
                     x += stepPx
                 }
                 y += stepPx
+            }
+            onDrawBehind {
+                drawPoints(
+                    points = points,
+                    pointMode = PointMode.Points,
+                    color = dotColor,
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
             }
         }
 }
 
 /**
- * Signature hand-sketched card with a graphite offset shadow, subtle 45-degree
- * pencil hatching along the offset edge, and a crisp double-inked sketch frame.
+ * Signature hand-sketched card with cached graphite offset shadow and crisp
+ * double-inked sketch frame (zero per-frame loop allocations).
  */
 @Composable
 fun SketchCard(
@@ -100,71 +110,53 @@ fun SketchCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val hatchColor = borderColor.copy(alpha = 0.22f)
-    val shadowFill = borderColor.copy(alpha = 0.10f)
-    val secondaryInk = borderColor.copy(alpha = 0.28f)
+    val shadowFill = borderColor.copy(alpha = 0.14f)
+    val secondaryInk = borderColor.copy(alpha = 0.22f)
     val shape = RoundedCornerShape(cornerRadius)
 
     Box(
         modifier = modifier
             .padding(end = shadowOffset, bottom = shadowOffset)
-            .drawBehind {
+            .drawWithCache {
                 val r = cornerRadius.toPx()
+                val cr = CornerRadius(r, r)
                 val off = shadowOffset.toPx()
-
-                // Offset graphite paper shadow
-                drawRoundRect(
-                    color = shadowFill,
-                    topLeft = Offset(off, off),
-                    size = Size(size.width, size.height),
-                    cornerRadius = CornerRadius(r, r)
+                val shadowTopLeft = Offset(off, off)
+                val primaryStroke = Stroke(width = 1.4.dp.toPx())
+                val secondaryStroke = Stroke(width = 0.85.dp.toPx())
+                val secondaryTopLeft = Offset(0.9.dp.toPx(), -0.6.dp.toPx())
+                val secondarySize = Size(
+                    (size.width - 0.9.dp.toPx()).coerceAtLeast(0f),
+                    size.height + 0.5.dp.toPx()
                 )
-
-                // Diagonal pencil hatching inside the offset shadow strip
-                clipRect(
-                    left = off,
-                    top = off,
-                    right = size.width + off,
-                    bottom = size.height + off
-                ) {
-                    val step = 6.dp.toPx()
-                    var i = -size.height
-                    while (i < size.width + size.height) {
-                        drawLine(
-                            color = hatchColor,
-                            start = Offset(i, off),
-                            end = Offset(i - size.height, size.height + off),
-                            strokeWidth = 0.8.dp.toPx()
-                        )
-                        i += step
-                    }
+                onDrawBehind {
+                    drawRoundRect(
+                        color = shadowFill,
+                        topLeft = shadowTopLeft,
+                        size = size,
+                        cornerRadius = cr
+                    )
+                    drawRoundRect(
+                        color = containerColor,
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = cr
+                    )
+                    drawRoundRect(
+                        color = secondaryInk,
+                        topLeft = secondaryTopLeft,
+                        size = secondarySize,
+                        cornerRadius = cr,
+                        style = secondaryStroke
+                    )
+                    drawRoundRect(
+                        color = borderColor,
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = cr,
+                        style = primaryStroke
+                    )
                 }
-
-                // Crisp main card fill
-                drawRoundRect(
-                    color = containerColor,
-                    topLeft = Offset.Zero,
-                    size = size,
-                    cornerRadius = CornerRadius(r, r)
-                )
-
-                // Secondary subtle hand-drawn over-stroke for sketch authenticity
-                drawRoundRect(
-                    color = secondaryInk,
-                    topLeft = Offset(1.dp.toPx(), -0.7.dp.toPx()),
-                    size = Size(size.width - 1.dp.toPx(), size.height + 0.5.dp.toPx()),
-                    cornerRadius = CornerRadius(r, r),
-                    style = Stroke(width = 0.9.dp.toPx())
-                )
-
-                // Primary ink outline
-                drawRoundRect(
-                    color = borderColor,
-                    topLeft = Offset.Zero,
-                    size = size,
-                    cornerRadius = CornerRadius(r, r),
-                    style = Stroke(width = 1.4.dp.toPx())
-                )
             }
             .clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
@@ -186,17 +178,13 @@ fun SketchDivider(
             .fillMaxWidth()
             .height(2.dp)
     ) {
-        val path = Path().apply {
-            moveTo(0f, size.height / 2f)
-            lineTo(size.width, size.height / 2f)
-        }
-        drawPath(
-            path = path,
+        val midY = size.height / 2f
+        drawLine(
             color = color,
-            style = Stroke(
-                width = 1.1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 8f), 0f)
-            )
+            start = Offset(0f, midY),
+            end = Offset(size.width, midY),
+            strokeWidth = 1.1.dp.toPx(),
+            pathEffect = SketchDashEffect
         )
     }
 }
@@ -394,7 +382,7 @@ fun SectionHeader(
                         start = Offset(0f, size.height / 2f),
                         end = Offset(size.width, size.height / 2f),
                         strokeWidth = 1.6.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 4f), 0f)
+                        pathEffect = SectionAccentDashEffect
                     )
                 }
             }
@@ -482,15 +470,19 @@ fun EmptyDojoCard(
             Box(
                 modifier = Modifier
                     .size(50.dp)
-                    .drawBehind {
-                        drawCircle(
-                            color = dashedStroke,
-                            radius = size.minDimension / 2f,
-                            style = Stroke(
-                                width = 1.3.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 6f), 0f)
-                            )
+                    .drawWithCache {
+                        val stroke = Stroke(
+                            width = 1.3.dp.toPx(),
+                            pathEffect = EmptyBadgeDashEffect
                         )
+                        val radius = size.minDimension / 2f
+                        onDrawBehind {
+                            drawCircle(
+                                color = dashedStroke,
+                                radius = radius,
+                                style = stroke
+                            )
+                        }
                     }
                     .padding(4.dp)
                     .clip(CircleShape)

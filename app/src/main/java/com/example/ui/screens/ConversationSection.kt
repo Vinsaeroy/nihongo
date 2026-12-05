@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,13 +64,24 @@ fun ConversationSection(
     completedLessonIds: List<String>,
     savedJapaneseSet: Set<String>,
     onToggleLessonCompleted: (String) -> Unit,
-    onSpeakJapanese: (String, Boolean) -> Unit,
+    onSpeakWithRate: (String, Float) -> Unit,
+    onSpeakDialogue: (List<String>, Float) -> Unit,
     onBookmarkItem: (japanese: String, reading: String, meaning: String, category: String, level: String, note: String) -> Unit
 ) {
     val categories = listOf("Semua", "Harian", "Transportasi", "Kesehatan", "Kerja & SSW")
     var selectedCategory by remember { mutableStateOf("Semua") }
     var expandedScenarioId by remember { mutableStateOf(ConversationBank.scenarios.first().id) }
+    // Default pelan (0.64x) agar pengucapan percakapan jelas & mudah diikuti pemula
+    var speechRate by remember { mutableFloatStateOf(0.64f) }
     val q = query.trim().lowercase()
+
+    val speedOptions = remember {
+        listOf(
+            0.50f to "Sangat Pelan (0.5x)",
+            0.64f to "Pelan • Jelas (0.65x)",
+            0.85f to "Normal (0.85x)"
+        )
+    }
 
     val filteredScenarios = remember(selectedCategory, q) {
         ConversationBank.scenarios.filter { scenario ->
@@ -120,6 +132,7 @@ fun ConversationSection(
             }
         }
 
+        // Kontrol Kecepatan Suara Percakapan (Default Pelan & Berjeda)
         item {
             SketchCard(
                 cornerRadius = 14.dp,
@@ -128,20 +141,51 @@ fun ConversationSection(
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LevelBadge(text = "KAIWA • LATIHAN PERCAKAPAN")
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LevelBadge(text = "KAIWA • AUDIO PELAN & BERJEDA")
+                        LevelBadge(
+                            text = "${(speechRate * 100).toInt()}%",
+                            containerColor = MatchaGreen.copy(alpha = 0.16f),
+                            contentColor = MatchaGreen
+                        )
+                    }
                     Text(
                         text = "Dialog Praktis Harian & Kerja (${filteredScenarios.size} Skenario)",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Setiap kalimat dilengkapi hiragana, romaji, arti Indonesia, dan audio normal / lambat 0.7x untuk latihan shadowing.",
+                        text = "Pengucapan percakapan otomatis dibuat pelan dan memberi jeda antar kalimat agar mudah didengar, dipahami, dan ditirukan.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(speedOptions) { (rateValue, label) ->
+                            val selected = kotlin.math.abs(speechRate - rateValue) < 0.02f
+                            FilterChip(
+                                selected = selected,
+                                onClick = { speechRate = rateValue },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                                ),
+                                modifier = Modifier.testTag("kaiwa_speed_${(rateValue * 100).toInt()}")
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -173,12 +217,14 @@ fun ConversationSection(
                     scenario = scenario,
                     isExpanded = isExpanded,
                     isDone = isDone,
+                    speechRate = speechRate,
                     savedJapaneseSet = savedJapaneseSet,
                     onToggleExpand = {
                         expandedScenarioId = if (expandedScenarioId == scenario.id) "" else scenario.id
                     },
                     onToggleDone = { onToggleLessonCompleted(scenario.id) },
-                    onSpeakJapanese = onSpeakJapanese,
+                    onSpeakWithRate = onSpeakWithRate,
+                    onSpeakDialogue = onSpeakDialogue,
                     onBookmarkItem = onBookmarkItem
                 )
             }
@@ -191,14 +237,16 @@ private fun ConversationScenarioCard(
     scenario: ConversationScenario,
     isExpanded: Boolean,
     isDone: Boolean,
+    speechRate: Float,
     savedJapaneseSet: Set<String>,
     onToggleExpand: () -> Unit,
     onToggleDone: () -> Unit,
-    onSpeakJapanese: (String, Boolean) -> Unit,
+    onSpeakWithRate: (String, Float) -> Unit,
+    onSpeakDialogue: (List<String>, Float) -> Unit,
     onBookmarkItem: (String, String, String, String, String, String) -> Unit
 ) {
-    val fullScriptJp = remember(scenario.id) {
-        scenario.lines.joinToString(separator = "。") { it.japanese }
+    val dialogueLinesJp = remember(scenario.id) {
+        scenario.lines.map { it.japanese }
     }
     val bookmarkCategory = if (scenario.category == "Kerja & SSW") "SSW" else "JFT"
     val bookmarkLevel = if (scenario.category == "Kerja & SSW") "SSW" else "JFT_A2"
@@ -212,7 +260,6 @@ private fun ConversationScenarioCard(
             .testTag("kaiwa_scenario_${scenario.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Header (always visible, tappable to expand/collapse)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -285,13 +332,13 @@ private fun ConversationScenarioCard(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Full dialogue audio controls
+                    // Full dialogue slow audio controls (line-by-line with pauses)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = { onSpeakJapanese(fullScriptJp, false) },
+                            onClick = { onSpeakDialogue(dialogueLinesJp, speechRate) },
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -306,10 +353,13 @@ private fun ConversationScenarioCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Putar Dialog", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                text = "Putar Dialog (${(speechRate * 100).toInt()}%)",
+                                style = MaterialTheme.typography.labelLarge
+                            )
                         }
                         OutlinedButton(
-                            onClick = { onSpeakJapanese(fullScriptJp, true) },
+                            onClick = { onSpeakDialogue(dialogueLinesJp, 0.50f) },
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -323,16 +373,17 @@ private fun ConversationScenarioCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("0.7x", style = MaterialTheme.typography.labelLarge)
+                            Text("0.5x", style = MaterialTheme.typography.labelLarge)
                         }
                     }
 
-                    // Individual dialogue turns
+                    // Individual dialogue turns (always spoken at slow learner speed by default)
                     scenario.lines.forEachIndexed { idx, line ->
                         DialogueTurnBubble(
                             line = line,
                             isSaved = line.japanese in savedJapaneseSet,
-                            onSpeak = onSpeakJapanese,
+                            speechRate = speechRate,
+                            onSpeakWithRate = onSpeakWithRate,
                             onBookmark = {
                                 onBookmarkItem(
                                     line.japanese,
@@ -347,7 +398,6 @@ private fun ConversationScenarioCard(
                         )
                     }
 
-                    // Cultural & Etiquette tip box
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
                         shape = RoundedCornerShape(10.dp),
@@ -381,7 +431,6 @@ private fun ConversationScenarioCard(
                         }
                     }
 
-                    // Complete scenario (+30 XP) button
                     OutlinedButton(
                         onClick = onToggleDone,
                         shape = RoundedCornerShape(10.dp),
@@ -414,7 +463,8 @@ private fun ConversationScenarioCard(
 private fun DialogueTurnBubble(
     line: DialogueLine,
     isSaved: Boolean,
-    onSpeak: (String, Boolean) -> Unit,
+    speechRate: Float,
+    onSpeakWithRate: (String, Float) -> Unit,
     onBookmark: () -> Unit,
     tagPrefix: String
 ) {
@@ -485,7 +535,10 @@ private fun DialogueTurnBubble(
             StudyActionBar(
                 japaneseText = line.japanese,
                 isBookmarked = isSaved,
-                onSpeak = onSpeak,
+                onSpeak = { text, extraSlow ->
+                    val rate = if (extraSlow) 0.48f else speechRate
+                    onSpeakWithRate(text, rate)
+                },
                 onBookmark = onBookmark,
                 tagPrefix = tagPrefix
             )

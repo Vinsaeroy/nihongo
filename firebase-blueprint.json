@@ -173,7 +173,28 @@
         },
         "text": {
           "type": "string",
-          "description": "Message body (1 to 500 characters)."
+          "description": "Message body (0 to 500 characters; at least 1 character required when no attachment)."
+        },
+        "attachmentType": {
+          "type": "string",
+          "enum": ["", "IMAGE", "PDF", "FILE"],
+          "description": "Optional shared attachment kind for community study sharing."
+        },
+        "attachmentName": {
+          "type": "string",
+          "description": "Optional display file name of the shared attachment."
+        },
+        "attachmentMime": {
+          "type": "string",
+          "description": "Optional MIME type of the shared attachment."
+        },
+        "attachmentSizeBytes": {
+          "type": "integer",
+          "description": "Optional byte size of the shared attachment (up to 512 KB)."
+        },
+        "attachmentData": {
+          "type": "string",
+          "description": "Optional Base64-encoded content of the shared image, PDF, or study file."
         },
         "status": {
           "type": "string",

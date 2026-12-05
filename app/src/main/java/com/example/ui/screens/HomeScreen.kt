@@ -120,7 +120,7 @@ fun HomeScreen(
     val activeLearnTab = when (activeTrack) {
         StudyTrack.JFT_BASIC -> 4
         StudyTrack.SSW -> 5
-        else -> 3
+        else -> 2
     }
 
     if (showTrackPicker) {
@@ -382,21 +382,21 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     SketchQuickCard(
-                        icon = Icons.Outlined.RecordVoiceOver,
+                        icon = Icons.Outlined.School,
                         badge = "03",
-                        title = "Percakapan",
-                        subtitle = "${ConversationBank.scenarios.size} Dialog Harian & Kerja",
+                        title = "JLPT & Kanji",
+                        subtitle = "${JlptCurriculum.kanjiList.size} Kanji, ${JlptCurriculum.grammarList.size} Bunpou",
                         onClick = { onOpenLearnTab(2) },
-                        testTagName = "home_quick_percakapan",
+                        testTagName = "home_quick_jlpt",
                         modifier = Modifier.weight(1f)
                     )
                     SketchQuickCard(
-                        icon = Icons.Outlined.School,
+                        icon = Icons.Outlined.RecordVoiceOver,
                         badge = "04",
-                        title = "JLPT N5–N1",
-                        subtitle = "${JlptCurriculum.kanjiList.size} Kanji, ${JlptCurriculum.grammarList.size} Bunpou",
+                        title = "Percakapan",
+                        subtitle = "${ConversationBank.scenarios.size} Dialog Audio Pelan",
                         onClick = { onOpenLearnTab(3) },
-                        testTagName = "home_quick_jlpt",
+                        testTagName = "home_quick_percakapan",
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -416,8 +416,8 @@ fun HomeScreen(
                     SketchQuickCard(
                         icon = Icons.Outlined.WorkOutline,
                         badge = "06",
-                        title = "SSW & Mensetsu",
-                        subtitle = "5 Bidang + Script Wawancara",
+                        title = "SSW Kerja",
+                        subtitle = "Bidang Tokutei Ginou",
                         onClick = { onOpenLearnTab(5) },
                         testTagName = "home_quick_ssw",
                         modifier = Modifier.weight(1f)
@@ -431,7 +431,7 @@ fun HomeScreen(
                         icon = Icons.Outlined.Assignment,
                         badge = "CBT",
                         title = "Simulasi Ujian",
-                        subtitle = "${ExamBank.allExams.size} Ujian Penuh (45–70 Soal)",
+                        subtitle = "${ExamBank.TOTAL_EXAMS} Ujian Penuh (45–70 Soal)",
                         onClick = onOpenExamTab,
                         testTagName = "home_quick_exam",
                         modifier = Modifier.weight(1f)
@@ -483,12 +483,12 @@ fun HomeScreen(
                             }
                             Column {
                                 Text(
-                                    text = "Template Mensetsu SSW (面接)",
+                                    text = "Template Mensetsu SSW (6 Bidang)",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Script 5 bidang + isi nama otomatis & strategi rate lolos tinggi",
+                                    text = "Kaigo, Pengolahan Makanan, Restoran, Pertanian, Pabrik & Hotel • Isi profil otomatis",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -670,13 +670,13 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             val roadmapSteps = listOf(
-                RoadmapStep("01", "Kana Master", "46 Hiragana, 46 Katakana, Dakuten & Yoon", "kana_seion" in completedLessons, 0),
-                RoadmapStep("02", "Kamus Kosakata", "${KotobaBank.allVocab.size}+ Kosakata inti N5–N1, JFT & SSW", "kotoba_semua" in completedLessons || "kotoba_core" in completedLessons, 1),
-                RoadmapStep("03", "Percakapan (Kaiwa)", "${ConversationBank.scenarios.size} Dialog harian, shiyakusho, pos & kerja SSW", "kaiwa_intro" in completedLessons, 2),
-                RoadmapStep("04", "JLPT N5–N1 Lengkap", "${JlptCurriculum.kanjiList.size} Kanji, ${JlptCurriculum.grammarList.size} pola Bunpou & Kotoba", "jlpt_n5_core" in completedLessons, 3),
-                RoadmapStep("05", "JFT-Basic A2", "${JftSswCurriculum.jftModules.size} Modul Irodori (Moji-Goi, Kaiwa, Choukai, Dokkai)", "jft_mod_1" in completedLessons, 4),
-                RoadmapStep("06", "SSW Tokutei Ginou", "Kaigo, Restoran, Pertanian, Pabrik & Hotel", "ssw_kaigo" in completedLessons, 5),
-                RoadmapStep("07", "Persiapan Mensetsu SSW", "Template wawancara 5 bidang & strategi rate lolos tinggi", false, 6)
+                RoadmapStep("01", "Huruf Kana (Pondasi)", "46 Hiragana, 46 Katakana, Dakuten & Yoon", "kana_seion" in completedLessons, 0),
+                RoadmapStep("02", "Kosakata Dasar (Kotoba)", "${KotobaBank.allVocab.size}+ Kata inti N5–N1, JFT & SSW", "kotoba_semua" in completedLessons || "kotoba_core" in completedLessons, 1),
+                RoadmapStep("03", "JLPT N5–N1 (Kanji & Bunpou)", "${JlptCurriculum.kanjiList.size} Kanji & ${JlptCurriculum.grammarList.size} pola tata bahasa bertahap", "jlpt_n5_core" in completedLessons, 2),
+                RoadmapStep("04", "Percakapan Pelan (Kaiwa)", "${ConversationBank.scenarios.size} Dialog harian & kerja dengan audio pelan berjeda", "kaiwa_intro" in completedLessons, 3),
+                RoadmapStep("05", "JFT-Basic A2 (Irodori)", "${JftSswCurriculum.jftModules.size} Modul Moji-Goi, Kaiwa, Choukai & Dokkai", "jft_mod_1" in completedLessons, 4),
+                RoadmapStep("06", "SSW Tokutei Ginou", "Kaigo, Restoran, Pertanian, Pabrik & Perhotelan", "ssw_kaigo" in completedLessons, 5),
+                RoadmapStep("07", "Persiapan Mensetsu SSW", "6 Bidang (termasuk Pengolahan Makanan) • Script personal lengkap", false, 6)
             )
 
             SketchCard(

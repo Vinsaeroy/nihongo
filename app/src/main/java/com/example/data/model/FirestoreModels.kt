@@ -139,6 +139,11 @@ data class CommunityMessage(
     val authorRole: String = "MEMBER",
     val channel: String = CommunityChannel.UMUM.code,
     val text: String = "",
+    val attachmentType: String = "",
+    val attachmentName: String = "",
+    val attachmentMime: String = "",
+    val attachmentSizeBytes: Long = 0L,
+    val attachmentData: String = "",
     val status: String = "ACTIVE",
     @ServerTimestamp val createdAt: Timestamp? = null
 )

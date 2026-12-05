@@ -48,6 +48,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.curriculum.MensetsuProfileInput
 import com.example.data.curriculum.SswMensetsuBank
 import com.example.ui.components.BookmarkFlashcardButton
 import com.example.ui.components.LevelBadge
@@ -59,9 +60,10 @@ import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ToriiVermilion
 
 /**
- * Modul Template Mensetsu (Wawancara User Jepang) untuk seluruh 5 sektor SSW.
- * Dilengkapi personalisasi nama/usia/kota otomatis, audio TTS normal & 0.7x,
- * salin naskah sekali ketuk, simpan ke Flashcard, dan panduan rahasia rate lolos tinggi.
+ * Modul Template Mensetsu Lengkap untuk 6 Bidang SSW (termasuk Pengolahan Makanan).
+ * Dilengkapi pengisian profil lengkap: Nama Lengkap, Nama Panggilan (〇〇と呼んでください),
+ * Usia, Kota Asal, Hobi (pilihan cepat JP + ketik bebas), Keluarga & Restu, Pendidikan/Pengalaman,
+ * 6 Q&A mendalam, 2 Gyaku-Shitsumon, audio pelan/normal, salin, dan simpan flashcard.
  */
 @Composable
 fun SswMensetsuSection(
@@ -72,15 +74,56 @@ fun SswMensetsuSection(
     val templates = SswMensetsuBank.templates
     var selectedIdx by remember { mutableIntStateOf(0) }
     var candidateName by remember { mutableStateOf("") }
+    var candidateNickname by remember { mutableStateOf("") }
     var candidateAge by remember { mutableStateOf("23") }
     var candidateCity by remember { mutableStateOf("") }
+    var selectedHobbyIdx by remember { mutableIntStateOf(0) }
+    var customHobbyJp by remember { mutableStateOf("") }
+    var selectedFamilyIdx by remember { mutableIntStateOf(0) }
+    var selectedBgIdx by remember { mutableIntStateOf(0) }
     var copiedLabel by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
 
-    val active = templates[selectedIdx.coerceIn(0, templates.lastIndex)]
-    val fmt: (String) -> String = { raw ->
-        SswMensetsuBank.formatPersonal(raw, candidateName, candidateAge, candidateCity)
+    val hobbyPreset = SswMensetsuBank.hobbyPresets[selectedHobbyIdx.coerceIn(0, SswMensetsuBank.hobbyPresets.lastIndex)]
+    val familyPreset = SswMensetsuBank.familyPresets[selectedFamilyIdx.coerceIn(0, SswMensetsuBank.familyPresets.lastIndex)]
+    val bgPreset = SswMensetsuBank.backgroundPresets[selectedBgIdx.coerceIn(0, SswMensetsuBank.backgroundPresets.lastIndex)]
+
+    val customHobbyClean = customHobbyJp.trim()
+    val profileInput = remember(
+        candidateName,
+        candidateNickname,
+        candidateAge,
+        candidateCity,
+        hobbyPreset,
+        customHobbyClean,
+        familyPreset,
+        bgPreset
+    ) {
+        MensetsuProfileInput(
+            fullName = candidateName,
+            nickname = candidateNickname,
+            age = candidateAge,
+            city = candidateCity,
+            hobbyJp = customHobbyClean.ifEmpty { hobbyPreset.jp },
+            hobbyReading = customHobbyClean.ifEmpty { hobbyPreset.reading },
+            hobbyRomaji = customHobbyClean.ifEmpty { hobbyPreset.romaji },
+            hobbyId = customHobbyClean.ifEmpty { hobbyPreset.meaningId },
+            familyJp = familyPreset.jp,
+            familyReading = familyPreset.reading,
+            familyRomaji = familyPreset.romaji,
+            familyId = familyPreset.meaningId,
+            backgroundJp = bgPreset.jp,
+            backgroundReading = bgPreset.reading,
+            backgroundRomaji = bgPreset.romaji,
+            backgroundId = bgPreset.meaningId
+        )
     }
+
+    val active = templates[selectedIdx.coerceIn(0, templates.lastIndex)]
+    val introJp = remember(active.sectorCode, profileInput) { SswMensetsuBank.formatPersonal(active.introJp, profileInput) }
+    val introRead = remember(active.sectorCode, profileInput) { SswMensetsuBank.formatPersonal(active.introReading, profileInput) }
+    val introRom = remember(active.sectorCode, profileInput) { SswMensetsuBank.formatPersonal(active.introRomaji, profileInput) }
+    val introId = remember(active.sectorCode, profileInput) { SswMensetsuBank.formatPersonal(active.introId, profileInput) }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -89,8 +132,8 @@ fun SswMensetsuSection(
             .fillMaxSize()
             .testTag("mensetsu_list")
     ) {
-        // 1. Pemilih 5 Bidang SSW
-        item {
+        // 1. Pemilih 6 Bidang SSW (termasuk Pengolahan Makanan)
+        item(key = "sector_picker") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(templates.indices.toList()) { idx ->
                     val t = templates[idx]
@@ -118,7 +161,7 @@ fun SswMensetsuSection(
         }
 
         // 2. Banner Strategi Lolos Mensetsu Bidang Aktif
-        item {
+        item(key = "sector_banner_${active.sectorCode}") {
             SketchCard(
                 cornerRadius = 14.dp,
                 shadowOffset = 3.dp,
@@ -151,8 +194,8 @@ fun SswMensetsuSection(
             }
         }
 
-        // 3. Form Personalisasi Otomatis Naskah
-        item {
+        // 3. Form Personalisasi Lengkap (Nama Lengkap, Panggilan, Usia, Kota, Hobi, Keluarga, Pendidikan)
+        item(key = "personalizer_form") {
             SketchCard(
                 cornerRadius = 14.dp,
                 shadowOffset = 2.5.dp,
@@ -160,7 +203,7 @@ fun SswMensetsuSection(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Personalisasi Naskah Anda (Otomatis Terisi)",
+                        text = "Isi Data Diri Lengkap (Otomatis Masuk Naskah)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -168,7 +211,38 @@ fun SswMensetsuSection(
                         OutlinedTextField(
                             value = candidateName,
                             onValueChange = { candidateName = it },
-                            label = { Text("Nama (Katakana/Latin)") },
+                            label = { Text("Nama Lengkap") },
+                            placeholder = { Text("リファ・プラタマ / Budi") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.outline,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                            ),
+                            modifier = Modifier
+                                .weight(1.35f)
+                                .testTag("mensetsu_input_name")
+                        )
+                        OutlinedTextField(
+                            value = candidateAge,
+                            onValueChange = { candidateAge = it.filter { c -> c.isDigit() }.take(2) },
+                            label = { Text("Umur") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.outline,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                            ),
+                            modifier = Modifier
+                                .weight(0.6f)
+                                .testTag("mensetsu_input_age")
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = candidateNickname,
+                            onValueChange = { candidateNickname = it },
+                            label = { Text("Nama Panggilan") },
                             placeholder = { Text("リファ / Budi") },
                             singleLine = true,
                             shape = RoundedCornerShape(10.dp),
@@ -177,13 +251,14 @@ fun SswMensetsuSection(
                                 unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
                             ),
                             modifier = Modifier
-                                .weight(1.3f)
-                                .testTag("mensetsu_input_name")
+                                .weight(1f)
+                                .testTag("mensetsu_input_nickname")
                         )
                         OutlinedTextField(
-                            value = candidateAge,
-                            onValueChange = { candidateAge = it.filter { c -> c.isDigit() }.take(2) },
-                            label = { Text("Usia") },
+                            value = candidateCity,
+                            onValueChange = { candidateCity = it },
+                            label = { Text("Asal Kota/Provinsi") },
+                            placeholder = { Text("バンドン / Jawa") },
                             singleLine = true,
                             shape = RoundedCornerShape(10.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -191,15 +266,37 @@ fun SswMensetsuSection(
                                 unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
                             ),
                             modifier = Modifier
-                                .weight(0.65f)
-                                .testTag("mensetsu_input_age")
+                                .weight(1f)
+                                .testTag("mensetsu_input_city")
                         )
                     }
+
+                    SketchDivider()
+                    Text(
+                        text = "Hobi Anda (趣味) — Pilih Cepat atau Ketik Sendiri:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(SswMensetsuBank.hobbyPresets.indices.toList()) { idx ->
+                            val opt = SswMensetsuBank.hobbyPresets[idx]
+                            val selected = idx == selectedHobbyIdx && customHobbyClean.isEmpty()
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    selectedHobbyIdx = idx
+                                    customHobbyJp = ""
+                                },
+                                label = { Text(opt.labelId, style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.testTag("mensetsu_hobby_$idx")
+                            )
+                        }
+                    }
                     OutlinedTextField(
-                        value = candidateCity,
-                        onValueChange = { candidateCity = it },
-                        label = { Text("Asal Kota/Provinsi (opsional)") },
-                        placeholder = { Text("ジャワ / Bandung / Surabaya") },
+                        value = customHobbyJp,
+                        onValueChange = { customHobbyJp = it },
+                        label = { Text("Atau ketik hobi lain (opsional)") },
+                        placeholder = { Text("Contoh: 釣り (memancing) / ギター") },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -208,8 +305,43 @@ fun SswMensetsuSection(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("mensetsu_input_city")
+                            .testTag("mensetsu_input_custom_hobby")
                     )
+
+                    Text(
+                        text = "Keluarga & Restu (家族):",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(SswMensetsuBank.familyPresets.indices.toList()) { idx ->
+                            val opt = SswMensetsuBank.familyPresets[idx]
+                            FilterChip(
+                                selected = idx == selectedFamilyIdx,
+                                onClick = { selectedFamilyIdx = idx },
+                                label = { Text(opt.labelId, style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.testTag("mensetsu_family_$idx")
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Pendidikan / Pengalaman (学歴・職歴):",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(SswMensetsuBank.backgroundPresets.indices.toList()) { idx ->
+                            val opt = SswMensetsuBank.backgroundPresets[idx]
+                            FilterChip(
+                                selected = idx == selectedBgIdx,
+                                onClick = { selectedBgIdx = idx },
+                                label = { Text(opt.labelId, style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.testTag("mensetsu_bg_$idx")
+                            )
+                        }
+                    }
+
                     if (!copiedLabel.isNullOrBlank()) {
                         Text(
                             text = "✓ $copiedLabel berhasil disalin ke clipboard!",
@@ -221,23 +353,19 @@ fun SswMensetsuSection(
             }
         }
 
-        // 4. Script Jikoshoukai Pembuka 60 Detik
-        item {
-            val introJp = fmt(active.introJp)
-            val introRead = fmt(active.introReading)
-            val introRom = fmt(active.introRomaji)
-            val introId = fmt(active.introId)
+        // 4. Script Jikoshoukai Pembuka Lengkap (60–90 Detik)
+        item(key = "intro_${active.sectorCode}") {
             MensetsuScriptBlockCard(
-                badge = "1. JIKOSHOUKAI PEMBUKA (60 DETIK)",
-                title = "Perkenalan Diri Pemikat User Jepang",
+                badge = "1. JIKOSHOUKAI LENGKAP (60–90 DETIK)",
+                title = "Perkenalan Lengkap (Nama, Panggilan, Umur, Keluarga, Hobi & Tekad)",
                 jpText = introJp,
                 readingText = introRead,
                 romajiText = introRom,
                 meaningId = introId,
-                tipText = "Tersenyumlah 2 detik sebelum mulai berbicara, jaga kontak mata ke lensa kamera, dan bungkukkan badan ringan (~30°) saat mengucapkan 「よろしくお願いいたします」.",
+                tipText = "Tersenyumlah 2 detik sebelum berbicara, sebutkan nama panggilan 「〇〇と呼んでください」 dengan ceria, dan bungkuk sopan (~30°) di kalimat penutup 「よろしくお願いいたします」.",
                 isSaved = introJp in savedJapaneseSet,
-                onSpeakNormal = { onSpeakJapanese(introJp, false) },
                 onSpeakSlow = { onSpeakJapanese(introJp, true) },
+                onSpeakNormal = { onSpeakJapanese(introJp, false) },
                 onCopy = {
                     clipboard.setText(AnnotatedString("$introJp\n\n$introRom\n\n$introId"))
                     copiedLabel = "Naskah Jikoshoukai ${active.sectorLabel}"
@@ -255,10 +383,10 @@ fun SswMensetsuSection(
             )
         }
 
-        // 5. Pertanyaan Wajib Penentu Kelulusan & Jawaban Model
-        item {
+        // 5. 6 Pertanyaan Wajib Pewawancara (termasuk Hobi/Hari Libur & Target 5 Tahun)
+        item(key = "qa_header_${active.sectorCode}") {
             Text(
-                text = "2. Pertanyaan Wajib & Jawaban Model Pewawancara",
+                text = "2. ${active.qaList.size} Pertanyaan Wajib & Jawaban Model Pewawancara",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 4.dp)
@@ -266,7 +394,11 @@ fun SswMensetsuSection(
         }
 
         items(active.qaList, key = { it.id }) { qa ->
-            val ansJp = fmt(qa.answerJp)
+            val ansJp = remember(qa.id, profileInput) { SswMensetsuBank.formatPersonal(qa.answerJp, profileInput) }
+            val ansRead = remember(qa.id, profileInput) { SswMensetsuBank.formatPersonal(qa.answerReading, profileInput) }
+            val ansRom = remember(qa.id, profileInput) { SswMensetsuBank.formatPersonal(qa.answerRomaji, profileInput) }
+            val ansId = remember(qa.id, profileInput) { SswMensetsuBank.formatPersonal(qa.answerId, profileInput) }
+
             SketchCard(
                 cornerRadius = 14.dp,
                 shadowOffset = 3.dp,
@@ -284,8 +416,8 @@ fun SswMensetsuSection(
                             onClick = {
                                 onBookmarkItem(
                                     ansJp,
-                                    qa.answerRomaji,
-                                    "Mensetsu (${qa.questionId}): ${qa.answerId}",
+                                    ansRom,
+                                    "Mensetsu (${qa.questionId}): $ansId",
                                     "SSW",
                                     "SSW",
                                     "Tanya: ${qa.questionJp}"
@@ -295,7 +427,6 @@ fun SswMensetsuSection(
                         )
                     }
 
-                    // Kotak Pertanyaan User
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                         shape = RoundedCornerShape(10.dp),
@@ -315,20 +446,18 @@ fun SswMensetsuSection(
                         }
                     }
 
-                    // Jawaban Model
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("JAWABAN MODEL (KESAN TERBAIK):", style = MaterialTheme.typography.labelSmall, color = MatchaGreen, fontWeight = FontWeight.Bold)
                         Text(ansJp, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                        Text(qa.answerReading, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(ansRead, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            qa.answerRomaji,
+                            ansRom,
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily, fontStyle = FontStyle.Italic),
                             color = MaterialTheme.colorScheme.primary
                         )
-                        Text(qa.answerId, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text(ansId, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     }
 
-                    // Tips Pewawancara
                     Surface(
                         color = KintsugiGold.copy(alpha = 0.12f),
                         shape = RoundedCornerShape(10.dp),
@@ -345,27 +474,27 @@ fun SswMensetsuSection(
                     SketchDivider()
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { onSpeakJapanese(ansJp, false) },
+                            onClick = { onSpeakJapanese(ansJp, true) },
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.height(40.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(5.dp))
-                            Text("Dengar", style = MaterialTheme.typography.labelMedium)
+                            Text("Dengar Pelan", style = MaterialTheme.typography.labelMedium)
                         }
                         OutlinedButton(
-                            onClick = { onSpeakJapanese(ansJp, true) },
+                            onClick = { onSpeakJapanese(ansJp, false) },
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.1.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier.height(40.dp)
                         ) {
-                            Icon(Icons.Outlined.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("0.7x", style = MaterialTheme.typography.labelMedium)
+                            Text("Normal", style = MaterialTheme.typography.labelMedium)
                         }
                         OutlinedButton(
                             onClick = {
-                                clipboard.setText(AnnotatedString("Q: ${qa.questionJp}\nA: $ansJp\n(${qa.answerRomaji})"))
+                                clipboard.setText(AnnotatedString("Q: ${qa.questionJp}\nA: $ansJp\n($ansRom)"))
                                 copiedLabel = "Jawaban ${qa.tag}"
                             },
                             shape = RoundedCornerShape(10.dp),
@@ -381,28 +510,28 @@ fun SswMensetsuSection(
             }
         }
 
-        // 6. Pertanyaan Balik Berkelas (Gyaku-Shitsumon)
-        item {
+        // 6. Dua Pilihan Gyaku-Shitsumon (Pertanyaan Balik)
+        item(key = "reverse_1_${active.sectorCode}") {
             MensetsuScriptBlockCard(
-                badge = "3. GYAKU-SHITSUMON (PERTANYAAN BALIK)",
+                badge = "3A. GYAKU-SHITSUMON (OPSI 1)",
                 title = "Saat Ditanya: 「何か質問はありますか？」",
                 jpText = active.reverseQuestionJp,
                 readingText = active.reverseQuestionReading,
                 romajiText = active.reverseQuestionRomaji,
                 meaningId = active.reverseQuestionId,
-                tipText = "WAJIB bertanya 1 pertanyaan balik! Menjawab 'tidak ada' sering membuat user merasa Anda kurang berminat. Pertanyaan persiapan kerja ini selalu menaikkan skor antusiasme!",
+                tipText = "WAJIB bertanya minimal 1 pertanyaan balik! Menjawab 'tidak ada' membuat pewawancara mengira Anda kurang antusias.",
                 isSaved = active.reverseQuestionJp in savedJapaneseSet,
-                onSpeakNormal = { onSpeakJapanese(active.reverseQuestionJp, false) },
                 onSpeakSlow = { onSpeakJapanese(active.reverseQuestionJp, true) },
+                onSpeakNormal = { onSpeakJapanese(active.reverseQuestionJp, false) },
                 onCopy = {
                     clipboard.setText(AnnotatedString("${active.reverseQuestionJp}\n${active.reverseQuestionRomaji}"))
-                    copiedLabel = "Pertanyaan Balik"
+                    copiedLabel = "Pertanyaan Balik 1"
                 },
                 onBookmark = {
                     onBookmarkItem(
                         active.reverseQuestionJp,
                         active.reverseQuestionRomaji,
-                        "Pertanyaan Balik Mensetsu ${active.sectorLabel}: ${active.reverseQuestionId}",
+                        "Pertanyaan Balik 1 (${active.sectorLabel}): ${active.reverseQuestionId}",
                         "SSW",
                         "SSW",
                         active.reverseQuestionReading
@@ -411,8 +540,37 @@ fun SswMensetsuSection(
             )
         }
 
-        // 7. Penutup Berkesan (Closing & Ojigi)
-        item {
+        item(key = "reverse_2_${active.sectorCode}") {
+            MensetsuScriptBlockCard(
+                badge = "3B. GYAKU-SHITSUMON (OPSI 2)",
+                title = "Alternatif Pertanyaan Balik Berkelas",
+                jpText = active.extraReverseQuestionJp,
+                readingText = active.extraReverseQuestionReading,
+                romajiText = active.extraReverseQuestionRomaji,
+                meaningId = active.extraReverseQuestionId,
+                tipText = "Gunakan Opsi 2 ini jika pertanyaan Opsi 1 sudah dijelaskan oleh pewawancara sebelumnya.",
+                isSaved = active.extraReverseQuestionJp in savedJapaneseSet,
+                onSpeakSlow = { onSpeakJapanese(active.extraReverseQuestionJp, true) },
+                onSpeakNormal = { onSpeakJapanese(active.extraReverseQuestionJp, false) },
+                onCopy = {
+                    clipboard.setText(AnnotatedString("${active.extraReverseQuestionJp}\n${active.extraReverseQuestionRomaji}"))
+                    copiedLabel = "Pertanyaan Balik 2"
+                },
+                onBookmark = {
+                    onBookmarkItem(
+                        active.extraReverseQuestionJp,
+                        active.extraReverseQuestionRomaji,
+                        "Pertanyaan Balik 2 (${active.sectorLabel}): ${active.extraReverseQuestionId}",
+                        "SSW",
+                        "SSW",
+                        active.extraReverseQuestionReading
+                    )
+                }
+            )
+        }
+
+        // 7. Salam Penutup & Ojigi 45°
+        item(key = "closing_${active.sectorCode}") {
             MensetsuScriptBlockCard(
                 badge = "4. SALAM PENUTUP & OJIGI 45°",
                 title = "Kesan Akhir yang Sopan & Profesional",
@@ -420,10 +578,10 @@ fun SswMensetsuSection(
                 readingText = active.closingReading,
                 romajiText = active.closingRomaji,
                 meaningId = active.closingId,
-                tipText = "Tunggu hingga pewawancara selesai berbicara, ucapkan salam penutup dengan senyum tulus, bungkuk sopan (~45°), dan jangan tutup Zoom duluan sebelum pewawancara menutup atau melambaikan tangan.",
+                tipText = "Tunggu hingga pewawancara selesai berbicara, ucapkan salam penutup dengan senyum tulus, bungkuk sopan (~45°), dan jangan tutup Zoom duluan sebelum pewawancara menutup.",
                 isSaved = active.closingJp in savedJapaneseSet,
-                onSpeakNormal = { onSpeakJapanese(active.closingJp, false) },
                 onSpeakSlow = { onSpeakJapanese(active.closingJp, true) },
+                onSpeakNormal = { onSpeakJapanese(active.closingJp, false) },
                 onCopy = {
                     clipboard.setText(AnnotatedString("${active.closingJp}\n${active.closingRomaji}"))
                     copiedLabel = "Salam Penutup"
@@ -442,7 +600,7 @@ fun SswMensetsuSection(
         }
 
         // 8. Checklist Penilaian & Pantangan NG
-        item {
+        item(key = "checklist_${active.sectorCode}") {
             SketchCard(
                 cornerRadius = 14.dp,
                 shadowOffset = 3.dp,
@@ -491,8 +649,8 @@ private fun MensetsuScriptBlockCard(
     meaningId: String,
     tipText: String,
     isSaved: Boolean,
-    onSpeakNormal: () -> Unit,
     onSpeakSlow: () -> Unit,
+    onSpeakNormal: () -> Unit,
     onCopy: () -> Unit,
     onBookmark: () -> Unit
 ) {
@@ -546,7 +704,7 @@ private fun MensetsuScriptBlockCard(
             SketchDivider()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = onSpeakNormal,
+                    onClick = onSpeakSlow,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -554,19 +712,19 @@ private fun MensetsuScriptBlockCard(
                     ),
                     modifier = Modifier.height(40.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("Putar", style = MaterialTheme.typography.labelMedium)
+                    Text("Putar Pelan", style = MaterialTheme.typography.labelMedium)
                 }
                 OutlinedButton(
-                    onClick = onSpeakSlow,
+                    onClick = onSpeakNormal,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.height(40.dp)
                 ) {
-                    Icon(Icons.Outlined.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("0.7x", style = MaterialTheme.typography.labelMedium)
+                    Text("Normal", style = MaterialTheme.typography.labelMedium)
                 }
                 OutlinedButton(
                     onClick = onCopy,

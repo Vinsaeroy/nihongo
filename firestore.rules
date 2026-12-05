@@ -140,13 +140,27 @@ service cloud.firestore {
       return channel in ['UMUM', 'JFT_SSW', 'JLPT', 'TANYA_SENSEI'];
     }
 
+    function isValidAttachmentType(attType) {
+      return attType in ['', 'IMAGE', 'PDF', 'FILE'];
+    }
+
     function isValidCommunityMessage(data) {
+      let hasAtt = ('attachmentType' in data) && data.attachmentType is string && data.attachmentType != '';
       return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
              data.authorLevel is int && data.authorLevel >= 1 && data.authorLevel <= 200 &&
              data.authorRole is string && isValidRole(data.authorRole) &&
              data.channel is string && isValidChannel(data.channel) &&
-             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             data.text is string && data.text.size() <= 500 && (hasAtt || data.text.size() >= 1) &&
+             (!('attachmentType' in data) || (data.attachmentType is string && isValidAttachmentType(data.attachmentType))) &&
+             (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 140)) &&
+             (!('attachmentMime' in data) || (data.attachmentMime is string && data.attachmentMime.size() <= 100)) &&
+             (!('attachmentSizeBytes' in data) || (data.attachmentSizeBytes is int && data.attachmentSizeBytes >= 0 && data.attachmentSizeBytes <= 524288)) &&
+             (!('attachmentData' in data) || (data.attachmentData is string && data.attachmentData.size() <= 720000)) &&
+             (!hasAtt || (
+               ('attachmentName' in data) && data.attachmentName.size() >= 1 &&
+               ('attachmentData' in data) && data.attachmentData.size() >= 1
+             )) &&
              data.status is string && data.status == 'ACTIVE' &&
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
@@ -333,7 +347,9 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'authorId', 'authorName', 'authorLevel', 'authorRole',
-                         'channel', 'text', 'status', 'createdAt'
+                         'channel', 'text', 'attachmentType', 'attachmentName',
+                         'attachmentMime', 'attachmentSizeBytes', 'attachmentData',
+                         'status', 'createdAt'
                        ]) &&
                        isValidCommunityMessage(incoming()) &&
                        incoming().authorId == request.auth.uid &&

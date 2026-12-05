@@ -14,6 +14,7 @@ import com.example.data.model.LeaderboardEntry
 import com.example.data.model.StudyCard
 import com.example.data.model.StudyTrack
 import com.example.data.model.UserProfile
+import com.example.util.PendingAttachment
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -357,7 +358,11 @@ class DojoViewModel(
 
     // --- Community Chat Actions ---
 
-    fun sendCommunityMessage(channel: CommunityChannel, text: String) {
+    fun sendCommunityMessage(
+        channel: CommunityChannel,
+        text: String,
+        attachment: PendingAttachment? = null
+    ) {
         viewModelScope.launch {
             val profile = currentProfileOrNull()
             if (profile?.muted == true) {
@@ -371,9 +376,12 @@ class DojoViewModel(
                 authorLevel = DojoRankSystem.levelForXp(xp),
                 isSuperAdmin = isSuperAdminState.value,
                 channel = channel,
-                text = text
+                text = text,
+                attachment = attachment
             )
-            if (res.isFailure) {
+            if (res.isSuccess && attachment != null) {
+                _toastEvents.tryEmit("Lampiran ${attachment.name} berhasil dibagikan!")
+            } else if (res.isFailure) {
                 _toastEvents.tryEmit("Gagal mengirim pesan ke komunitas")
             }
         }

@@ -36,6 +36,8 @@ import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -105,7 +107,9 @@ import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SuperadminScreen
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.NihongoDojoTheme
+import com.example.util.DojoSoundManager
 import com.example.util.JapaneseTtsManager
+import com.example.util.PendingAttachment
 import com.example.viewmodel.DojoViewModel
 import com.example.viewmodel.UiState
 import com.google.firebase.Firebase
@@ -160,9 +164,27 @@ fun AppContent() {
         }
     }
 
-    // If APK was built without google-services.json, launch cleanly in Offline Mode instead of crashing
+    // Even if APK was built without google-services.json, always show the Login/Welcome screen first before entering Offline Mode
     if (!isFirebaseReady) {
-        OfflineDojoShell()
+        val offlineStore = remember(context) { OfflineDojoStore(context) }
+        var offlineLoggedIn by rememberSaveable { mutableStateOf(false) }
+        if (!offlineLoggedIn) {
+            val savedProfile = remember(offlineStore) { offlineStore.loadProfile() }
+            AuthScreen(
+                onAuthSuccess = {},
+                isOfflineBuild = true,
+                initialOfflineName = savedProfile.displayName.takeIf { it != "Pelajar Nihongo" }.orEmpty(),
+                onContinueOffline = { enteredName ->
+                    if (enteredName.isNotBlank()) {
+                        val updated = savedProfile.copy(displayName = enteredName.take(60))
+                        offlineStore.saveProfile(updated)
+                    }
+                    offlineLoggedIn = true
+                }
+            )
+        } else {
+            OfflineDojoShell(onSignOutToLogin = { offlineLoggedIn = false })
+        }
         return
     }
 
@@ -284,7 +306,9 @@ private fun AuthenticatedDojoShell(
 }
 
 @Composable
-private fun OfflineDojoShell() {
+private fun OfflineDojoShell(
+    onSignOutToLogin: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember(context) { OfflineDojoStore(context) }
@@ -437,25 +461,8 @@ private fun OfflineDojoShell() {
             store.saveStudyCards(updatedCards)
             showToast("Flashcard dihapus.")
         },
-        onSendCommunityMessage = { channel, text ->
-            if (profile.muted) {
-                showToast("Akun Anda sedang dibisukan.")
-            } else {
-                val msg = CommunityMessage(
-                    id = "msg_${System.currentTimeMillis()}",
-                    authorId = profile.userId,
-                    authorName = profile.displayName,
-                    authorLevel = DojoRankSystem.levelForXp(profile.totalXp).toLong(),
-                    authorRole = "MEMBER",
-                    channel = channel.code,
-                    text = text.trim(),
-                    status = "ACTIVE",
-                    createdAt = Timestamp.now()
-                )
-                val updated = listOf(msg) + communityMessages
-                communityMessages = updated
-                store.saveCommunityMessages(updated)
-            }
+        onSendCommunityMessage = { _, _, _ ->
+            showToast("Login dengan akun Google diperlukan untuk mengirim pesan atau file di Komunitas.")
         },
         onDeleteCommunityMessage = { messageId ->
             val target = communityMessages.firstOrNull { it.id == messageId }
@@ -483,7 +490,7 @@ private fun OfflineDojoShell() {
         onSetUserAdminRole = { _, _ ->
             showToast("Login dengan akun Google Superadmin diperlukan untuk mengatur hak admin.")
         },
-        onSignOut = null
+        onSignOut = onSignOutToLogin
     )
 }
 
@@ -513,7 +520,7 @@ private fun DojoShellUi(
     onSaveGameScore: (String, Int, Int, Int, Int) -> Unit,
     onReviewCard: (StudyCard, Boolean) -> Unit,
     onDeleteCard: (String) -> Unit,
-    onSendCommunityMessage: (CommunityChannel, String) -> Unit,
+    onSendCommunityMessage: (CommunityChannel, String, PendingAttachment?) -> Unit,
     onDeleteCommunityMessage: (String) -> Unit,
     onCreateAnnouncement: (String, String) -> Unit,
     onToggleAnnouncementActive: (String, Boolean) -> Unit,
@@ -524,8 +531,16 @@ private fun DojoShellUi(
 ) {
     val context = LocalContext.current
     val ttsManager = remember(context) { JapaneseTtsManager(context) }
-    DisposableEffect(ttsManager) {
-        onDispose { ttsManager.shutdown() }
+    val soundManager = remember { DojoSoundManager() }
+    var soundFxEnabled by rememberSaveable { mutableStateOf(true) }
+    DisposableEffect(ttsManager, soundManager) {
+        onDispose {
+            ttsManager.shutdown()
+            soundManager.release()
+        }
+    }
+    LaunchedEffect(soundFxEnabled) {
+        soundManager.setEnabled(soundFxEnabled)
     }
 
     var currentTabIdx by rememberSaveable { mutableIntStateOf(0) }
@@ -567,6 +582,22 @@ private fun DojoShellUi(
                             }
                         },
                         actions = {
+                            IconButton(
+                                onClick = {
+                                    soundFxEnabled = !soundFxEnabled
+                                    if (soundFxEnabled) {
+                                        soundManager.setEnabled(true)
+                                        soundManager.playStrokeChime()
+                                    }
+                                },
+                                modifier = Modifier.testTag("topbar_sound_toggle")
+                            ) {
+                                Icon(
+                                    imageVector = if (soundFxEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                                    contentDescription = if (soundFxEnabled) "Matikan efek suara" else "Aktifkan efek suara",
+                                    tint = if (soundFxEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             if (isSuperAdmin) {
                                 IconButton(
                                     onClick = { overlayScreenName = OverlayScreen.SUPERADMIN.name },
@@ -810,14 +841,22 @@ private fun DojoShellUi(
                                     savedCards = studyCards,
                                     onToggleLessonCompleted = onToggleLessonCompleted,
                                     onSpeakJapanese = { jp, slow -> ttsManager.speak(jp, slow) },
-                                    onBookmarkItem = onBookmarkItem
+                                    onSpeakWithRate = { jp, rate -> ttsManager.speakWithRate(jp, rate) },
+                                    onSpeakDialogue = { lines, rate -> ttsManager.speakDialogueLines(lines, rate) },
+                                    onBookmarkItem = onBookmarkItem,
+                                    onPlayCorrect = { combo -> soundManager.playCorrect(combo) },
+                                    onPlayWrong = { soundManager.playWrong() },
+                                    onPlayStrokeChime = { soundManager.playStrokeChime() }
                                 )
 
                                 DojoDestination.EXAM -> ExamScreen(
                                     examAttempts = examAttempts,
                                     onSpeakJapanese = { jp, slow -> ttsManager.speak(jp, slow) },
                                     onStopAudio = { ttsManager.stop() },
-                                    onSaveExamAttempt = onSaveExamAttempt
+                                    onSaveExamAttempt = onSaveExamAttempt,
+                                    onPlayCorrect = { combo -> soundManager.playCorrect(combo) },
+                                    onPlayWrong = { soundManager.playWrong() },
+                                    onPlayVictory = { soundManager.playVictory() }
                                 )
 
                                 DojoDestination.GAMES -> GamesScreen(
@@ -827,13 +866,19 @@ private fun DojoShellUi(
                                     onSaveGameScore = onSaveGameScore,
                                     onAddCustomCard = onBookmarkItem,
                                     onReviewCard = onReviewCard,
-                                    onDeleteCard = onDeleteCard
+                                    onDeleteCard = onDeleteCard,
+                                    onPlayCorrect = { combo -> soundManager.playCorrect(combo) },
+                                    onPlayWrong = { soundManager.playWrong() },
+                                    onPlayVictory = { soundManager.playVictory() },
+                                    onPlayStrokeChime = { soundManager.playStrokeChime() }
                                 )
 
                                 DojoDestination.COMMUNITY -> CommunityScreen(
                                     selectedTabIndex = communityTabIndex,
                                     onSelectTab = { communityTabIndex = it },
                                     currentUserId = currentUserId,
+                                    userDisplayName = profile?.displayName ?: userDisplayName,
+                                    userEmail = userEmail,
                                     isSuperAdmin = isSuperAdmin,
                                     isMuted = profile?.muted == true,
                                     isOfflineMode = isOfflineMode,
@@ -843,7 +888,11 @@ private fun DojoShellUi(
                                     onSendMessage = onSendCommunityMessage,
                                     onDeleteMessage = onDeleteCommunityMessage,
                                     onSpeakJapanese = { jp, slow -> ttsManager.speak(jp, slow) },
-                                    onOpenSuperadmin = { overlayScreenName = OverlayScreen.SUPERADMIN.name }
+                                    onOpenSuperadmin = { overlayScreenName = OverlayScreen.SUPERADMIN.name },
+                                    onRequireLogin = {
+                                        ttsManager.stop()
+                                        onSignOut?.invoke()
+                                    }
                                 )
                             }
                         }

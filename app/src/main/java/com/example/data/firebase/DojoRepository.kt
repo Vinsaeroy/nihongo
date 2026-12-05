@@ -65,7 +65,11 @@ class DojoRepository(
     // --- Real-time Streams (Query.snapshots / DocumentReference.snapshots) ---
 
     fun observeIsSuperAdmin(userId: String): Flow<Boolean> = flow {
-        val uid = requireUserId(userId)
+        val uid = auth.currentUser?.uid
+        if (uid == null || uid != userId) {
+            emit(false)
+            return@flow
+        }
         if (isBootstrappedSuperAdmin()) {
             emit(true)
             return@flow

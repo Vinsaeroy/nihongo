@@ -45,6 +45,11 @@ class DojoViewModel(
     val isBootstrappedOwner: Boolean = repository.isBootstrappedSuperAdmin()
 
     val isSuperAdminState: StateFlow<Boolean> = repository.observeIsSuperAdmin(currentUserId)
+        .catch { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error observing superadmin status", error)
+            emit(false)
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),

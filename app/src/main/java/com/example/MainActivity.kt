@@ -151,28 +151,34 @@ private enum class OverlayScreen {
 @Composable
 fun AppContent() {
     val context = LocalContext.current
-    val firebaseReady = remember(context) { ensureFirebaseInitialized(context) }
+    val firebaseAuth = remember(context) {
+        if (ensureFirebaseInitialized(context)) {
+            runCatching { Firebase.auth }.getOrNull()
+        } else {
+            null
+        }
+    }
 
-    if (!firebaseReady) {
+    if (firebaseAuth == null) {
         AuthScreen(onAuthSuccess = {})
         return
     }
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth.currentUser) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(firebaseAuth) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
         }
-        Firebase.auth.addAuthStateListener(listener)
+        firebaseAuth.addAuthStateListener(listener)
         onDispose {
-            Firebase.auth.removeAuthStateListener(listener)
+            firebaseAuth.removeAuthStateListener(listener)
         }
     }
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+        AuthScreen(onAuthSuccess = { currentUser = firebaseAuth.currentUser })
     } else {
         key(user.uid) {
             AuthenticatedDojoShell(

@@ -81,71 +81,78 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 520.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LevelBadge(text = "日本語 • MASUK AKUN GOOGLE")
-                Text(
-                    text = "Otodidak Kuasai Bahasa Jepang",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Masuk dengan akun Google untuk menyinkronkan progres XP, Flashcard, hasil ujian, dan bergabung di Komunitas Pelajar.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            SketchCard(
-                cornerRadius = 16.dp,
-                shadowOffset = 4.dp,
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_sketch_hero_full_1796450686445),
-                    contentDescription = "Sketsa pensil panorama Gunung Fuji dan Gerbang Torii",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp)
-                )
-            }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LevelBadge(text = "日本語 • MASUK AKUN GOOGLE")
+                    Text(
+                        text = "Otodidak Kuasai Bahasa Jepang",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Masuk dengan akun Google untuk menyinkronkan progres XP, Flashcard, hasil ujian, dan bergabung di Komunitas Pelajar.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
-            SketchCard(
-                cornerRadius = 14.dp,
-                shadowOffset = 3.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(11.dp)
+                SketchCard(
+                    cornerRadius = 16.dp,
+                    shadowOffset = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    MinimalFeatureItem(
-                        icon = Icons.Outlined.AutoStories,
-                        title = "Urutan Belajar Runtut + Cara Tulis Kana",
-                        subtitle = "Latihan goresan Hiragana & Katakana, 225 Kanji, Kotoba, Bunpou, JFT-Basic & SSW."
+                    Image(
+                        painter = painterResource(id = R.drawable.img_sketch_hero_full_1796450686445),
+                        contentDescription = "Sketsa pensil panorama Gunung Fuji dan Gerbang Torii",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(148.dp)
                     )
-                    SketchDivider()
-                    MinimalFeatureItem(
-                        icon = Icons.Outlined.CheckCircle,
-                        title = "Simulasi Ujian Penuh (45–70 Soal)",
-                        subtitle = "Sesuai kisi-kisi resmi JFT-Basic A2, 5 SSW, dan JLPT N5–N1 dengan efek suara."
-                    )
-                    SketchDivider()
-                    MinimalFeatureItem(
-                        icon = Icons.Outlined.RecordVoiceOver,
-                        title = "Mensetsu 6 Bidang SSW + Audio Pelan",
-                        subtitle = "Termasuk Pengolahan Makanan, perkenalan personal, dan percakapan berjeda."
-                    )
-                    SketchDivider()
-                    MinimalFeatureItem(
-                        icon = Icons.Outlined.SportsEsports,
-                        title = "Arena Kuis, Flashcard & Komunitas Cloud",
-                        subtitle = "Berbagi materi gambar/PDF/file di chat komunitas dan naikkan peringkat Top Player."
-                    )
+                }
+
+                SketchCard(
+                    cornerRadius = 14.dp,
+                    shadowOffset = 3.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        MinimalFeatureItem(
+                            icon = Icons.Outlined.AutoStories,
+                            title = "Urutan Belajar Runtut + Cara Tulis Kana",
+                            subtitle = "Latihan goresan Hiragana & Katakana, 225 Kanji, Kotoba, Bunpou, JFT-Basic & SSW."
+                        )
+                        SketchDivider()
+                        MinimalFeatureItem(
+                            icon = Icons.Outlined.CheckCircle,
+                            title = "Simulasi Ujian Penuh (45–70 Soal)",
+                            subtitle = "Sesuai kisi-kisi resmi JFT-Basic A2, 5 SSW, dan JLPT N5–N1 dengan efek suara."
+                        )
+                        SketchDivider()
+                        MinimalFeatureItem(
+                            icon = Icons.Outlined.RecordVoiceOver,
+                            title = "Mensetsu 6 Bidang SSW + Audio Pelan",
+                            subtitle = "Termasuk Pengolahan Makanan, perkenalan personal, dan percakapan berjeda."
+                        )
+                        SketchDivider()
+                        MinimalFeatureItem(
+                            icon = Icons.Outlined.SportsEsports,
+                            title = "Arena Kuis, Flashcard & Komunitas Cloud",
+                            subtitle = "Berbagi materi gambar/PDF/file di chat komunitas dan naikkan peringkat Top Player."
+                        )
+                    }
                 }
             }
 
@@ -160,12 +167,10 @@ fun AuthScreen(
                     Text(
                         text = errorMessage ?: "",
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(14.dp)
+                        modifier = Modifier.padding(12.dp)
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.weight(1f))
 
             Button(
                 onClick = {

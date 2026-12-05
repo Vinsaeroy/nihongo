@@ -1,5 +1,6 @@
 package com.example.data.firebase
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -10,7 +11,6 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -37,9 +37,17 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
+@SuppressLint("DiscouragedApi")
+internal fun Context.getGoogleServicesString(name: String): String? {
+    val resId = resources.getIdentifier(name, "string", packageName).takeIf { it != 0 }
+        ?: resources.getIdentifier(name, "string", "com.example")
+    if (resId == 0) return null
+    return runCatching { getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+}
+
 /**
  * Guarantees FirebaseApp is initialized using either standard auto-init resources
- * or explicit FirebaseOptions built from google-services generated R.string resources.
+ * or explicit FirebaseOptions built from google-services generated resources.
  */
 fun ensureFirebaseInitialized(context: Context): Boolean {
     val appContext = context.applicationContext
@@ -49,18 +57,21 @@ fun ensureFirebaseInitialized(context: Context): Boolean {
         if (defaultApp != null || FirebaseApp.getApps(appContext).isNotEmpty()) {
             true
         } else {
-            val appId = appContext.getString(R.string.google_app_id)
-            val apiKey = appContext.getString(R.string.google_api_key)
-            val projectId = appContext.getString(R.string.project_id)
-            if (appId.isNotBlank() && apiKey.isNotBlank() && projectId.isNotBlank()) {
-                val options = FirebaseOptions.Builder()
+            val appId = appContext.getGoogleServicesString("google_app_id")
+            val apiKey = appContext.getGoogleServicesString("google_api_key")
+            val projectId = appContext.getGoogleServicesString("project_id")
+            if (appId != null && apiKey != null && projectId != null) {
+                val optionsBuilder = FirebaseOptions.Builder()
                     .setApplicationId(appId)
                     .setApiKey(apiKey)
                     .setProjectId(projectId)
-                    .setGcmSenderId(appContext.getString(R.string.gcm_defaultSenderId))
-                    .setStorageBucket(appContext.getString(R.string.google_storage_bucket))
-                    .build()
-                FirebaseApp.initializeApp(appContext, options)
+                appContext.getGoogleServicesString("gcm_defaultSenderId")?.let {
+                    optionsBuilder.setGcmSenderId(it)
+                }
+                appContext.getGoogleServicesString("google_storage_bucket")?.let {
+                    optionsBuilder.setStorageBucket(it)
+                }
+                FirebaseApp.initializeApp(appContext, optionsBuilder.build())
                 FirebaseApp.getApps(appContext).isNotEmpty()
             } else {
                 false
@@ -87,11 +98,7 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
-    } catch (_: Exception) {
-        null
-    }
+    val clientId = context.getGoogleServicesString("default_web_client_id")
     if (clientId == null) {
         onUnauthenticated()
         return
@@ -130,24 +137,20 @@ fun onGoogleSignInClicked(
     onAuthCancelled: () -> Unit = {}
 ) {
     if (!ensureFirebaseInitialized(context)) {
-        onAuthError("Konfigurasi Firebase belum siap. Pastikan aplikasi terhubung ke layanan Google.")
+        onAuthError("Konfigurasi Firebase belum terpasang pada APK ini. Unduh APK dari AI Studio atau tambahkan secret GOOGLE_SERVICES_JSON di GitHub Actions agar Login Google aktif.")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
-    } catch (_: Exception) {
-        null
-    }
+    val clientId = context.getGoogleServicesString("default_web_client_id")
     if (clientId == null) {
-        onAuthError("Konfigurasi Google Sign-In (default_web_client_id) tidak ditemukan.")
+        onAuthError("Konfigurasi Google Sign-In (default_web_client_id) tidak ditemukan pada APK ini.")
         return
     }
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(signInOption)
-        .build()
     scope.launch {
         try {
+            val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(signInOption)
+                .build()
             val activityContext = context.findActivity() ?: context
             val cred = credentialManager.getCredential(activityContext, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
@@ -163,7 +166,7 @@ fun onGoogleSignInClicked(
         } catch (e: NoCredentialException) {
             Log.w(AUTH_TAG, "No Google account available on device: ${e.message}", e)
             onAuthError("Belum ada akun Google yang login di perangkat ini. Tambahkan akun Google di Pengaturan HP lalu coba lagi.")
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Gagal masuk dengan akun Google. Pastikan koneksi internet aktif.")
         }
@@ -182,7 +185,7 @@ fun signOutUser(
             } catch (e: Exception) {
                 Log.w(AUTH_TAG, "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                runCatching { Firebase.auth.signOut() }
                 onSignOutComplete()
             }
         }

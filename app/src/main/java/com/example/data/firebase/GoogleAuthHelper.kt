@@ -9,6 +9,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -16,6 +17,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CoroutineScope
@@ -35,13 +37,38 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-private fun resolveDefaultWebClientId(context: Context): String? {
-    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-    if (resId == 0) return null
+/**
+ * Guarantees FirebaseApp is initialized using either standard auto-init resources
+ * or explicit FirebaseOptions built from google-services generated R.string resources.
+ */
+fun ensureFirebaseInitialized(context: Context): Boolean {
+    val appContext = context.applicationContext
+    if (FirebaseApp.getApps(appContext).isNotEmpty()) return true
     return try {
-        context.getString(resId).takeIf { it.isNotBlank() }
-    } catch (_: Exception) {
-        null
+        val defaultApp = FirebaseApp.initializeApp(appContext)
+        if (defaultApp != null || FirebaseApp.getApps(appContext).isNotEmpty()) {
+            true
+        } else {
+            val appId = appContext.getString(R.string.google_app_id)
+            val apiKey = appContext.getString(R.string.google_api_key)
+            val projectId = appContext.getString(R.string.project_id)
+            if (appId.isNotBlank() && apiKey.isNotBlank() && projectId.isNotBlank()) {
+                val options = FirebaseOptions.Builder()
+                    .setApplicationId(appId)
+                    .setApiKey(apiKey)
+                    .setProjectId(projectId)
+                    .setGcmSenderId(appContext.getString(R.string.gcm_defaultSenderId))
+                    .setStorageBucket(appContext.getString(R.string.google_storage_bucket))
+                    .build()
+                FirebaseApp.initializeApp(appContext, options)
+                FirebaseApp.getApps(appContext).isNotEmpty()
+            } else {
+                false
+            }
+        }
+    } catch (e: Exception) {
+        Log.e(AUTH_TAG, "Failed to initialize FirebaseApp", e)
+        false
     }
 }
 
@@ -52,7 +79,7 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (FirebaseApp.getApps(context).isEmpty()) {
+    if (!ensureFirebaseInitialized(context)) {
         onUnauthenticated()
         return
     }
@@ -60,7 +87,11 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
-    val clientId = resolveDefaultWebClientId(context)
+    val clientId = try {
+        context.getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
     if (clientId == null) {
         onUnauthenticated()
         return
@@ -98,9 +129,17 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
-    val clientId = resolveDefaultWebClientId(context)
+    if (!ensureFirebaseInitialized(context)) {
+        onAuthError("Konfigurasi Firebase belum siap. Pastikan aplikasi terhubung ke layanan Google.")
+        return
+    }
+    val clientId = try {
+        context.getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
     if (clientId == null) {
-        onAuthError("Konfigurasi Google Sign-In tidak ditemukan.")
+        onAuthError("Konfigurasi Google Sign-In (default_web_client_id) tidak ditemukan.")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -116,14 +155,17 @@ fun onGoogleSignInClicked(
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
-                onAuthError("Jenis kredensial tidak dikenali.")
+                onAuthError("Jenis kredensial Google tidak dikenali.")
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
+        } catch (e: NoCredentialException) {
+            Log.w(AUTH_TAG, "No Google account available on device: ${e.message}", e)
+            onAuthError("Belum ada akun Google yang login di perangkat ini. Tambahkan akun Google di Pengaturan HP lalu coba lagi.")
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Gagal masuk dengan Google.")
+            onAuthError(e.localizedMessage ?: "Gagal masuk dengan akun Google. Pastikan koneksi internet aktif.")
         }
     }
 }

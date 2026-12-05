@@ -83,8 +83,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.firebase.DojoRepository
+import com.example.data.firebase.ensureFirebaseInitialized
 import com.example.data.firebase.signOutUser
-import com.example.data.local.OfflineDojoStore
 import com.example.data.model.CommunityAnnouncement
 import com.example.data.model.CommunityChannel
 import com.example.data.model.CommunityMessage
@@ -113,16 +113,14 @@ import com.example.util.PendingAttachment
 import com.example.viewmodel.DojoViewModel
 import com.example.viewmodel.UiState
 import com.google.firebase.Firebase
-import com.google.firebase.FirebaseApp
-import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ensureFirebaseInitialized(this)
         enableEdgeToEdge()
         setContent {
             NihongoDojoTheme {
@@ -153,38 +151,10 @@ private enum class OverlayScreen {
 @Composable
 fun AppContent() {
     val context = LocalContext.current
-    val isFirebaseReady = remember(context) {
-        try {
-            if (FirebaseApp.getApps(context).isEmpty()) {
-                FirebaseApp.initializeApp(context)
-            }
-            FirebaseApp.getApps(context).isNotEmpty()
-        } catch (_: Exception) {
-            false
-        }
-    }
+    val firebaseReady = remember(context) { ensureFirebaseInitialized(context) }
 
-    // Even if APK was built without google-services.json, always show the Login/Welcome screen first before entering Offline Mode
-    if (!isFirebaseReady) {
-        val offlineStore = remember(context) { OfflineDojoStore(context) }
-        var offlineLoggedIn by rememberSaveable { mutableStateOf(false) }
-        if (!offlineLoggedIn) {
-            val savedProfile = remember(offlineStore) { offlineStore.loadProfile() }
-            AuthScreen(
-                onAuthSuccess = {},
-                isOfflineBuild = true,
-                initialOfflineName = savedProfile.displayName.takeIf { it != "Pelajar Nihongo" }.orEmpty(),
-                onContinueOffline = { enteredName ->
-                    if (enteredName.isNotBlank()) {
-                        val updated = savedProfile.copy(displayName = enteredName.take(60))
-                        offlineStore.saveProfile(updated)
-                    }
-                    offlineLoggedIn = true
-                }
-            )
-        } else {
-            OfflineDojoShell(onSignOutToLogin = { offlineLoggedIn = false })
-        }
+    if (!firebaseReady) {
+        AuthScreen(onAuthSuccess = {})
         return
     }
 
@@ -302,195 +272,6 @@ private fun AuthenticatedDojoShell(
         onModerateUser = viewModel::moderateUser,
         onSetUserAdminRole = viewModel::setUserAdminRole,
         onSignOut = { signOutUser(credentialManager, scope) }
-    )
-}
-
-@Composable
-private fun OfflineDojoShell(
-    onSignOutToLogin: () -> Unit
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val store = remember(context) { OfflineDojoStore(context) }
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    var profile by remember { mutableStateOf(store.loadProfile()) }
-    var studyCards by remember { mutableStateOf(store.loadStudyCards()) }
-    var examAttempts by remember { mutableStateOf(store.loadExamAttempts()) }
-    var gameScores by remember { mutableStateOf(store.loadGameScores()) }
-    var communityMessages by remember { mutableStateOf(store.loadCommunityMessages()) }
-    var announcements by remember { mutableStateOf(store.loadAnnouncements()) }
-
-    val localLeaderboard = remember(profile) { store.toLocalLeaderboard(profile) }
-
-    fun showToast(msg: String) {
-        scope.launch { snackbarHostState.showSnackbar(msg) }
-    }
-
-    DojoShellUi(
-        currentUserId = profile.userId,
-        profile = profile,
-        userDisplayName = profile.displayName,
-        userEmail = "Mode Offline (Belum Login)",
-        isOfflineMode = true,
-        isSuperAdmin = false,
-        isBootstrappedOwner = false,
-        examAttempts = examAttempts,
-        studyCards = studyCards,
-        gameScores = gameScores,
-        leaderboard = localLeaderboard,
-        communityMessages = communityMessages,
-        announcements = announcements,
-        snackbarHostState = snackbarHostState,
-        errorBanner = null,
-        onUpdateDisplayName = { newName ->
-            val cleaned = newName.trim().take(60)
-            if (cleaned.isNotEmpty()) {
-                val updated = profile.copy(displayName = cleaned)
-                profile = updated
-                store.saveProfile(updated)
-                showToast("Nama profil diperbarui")
-            }
-        },
-        onSelectTrack = { track ->
-            val updated = profile.copy(targetTrack = track.code)
-            profile = updated
-            store.saveProfile(updated)
-            showToast("Target belajar diubah ke ${track.label}")
-        },
-        onToggleLessonCompleted = { lessonId ->
-            val current = profile.completedLessonIds.toMutableList()
-            val added = if (lessonId in current) {
-                current.remove(lessonId)
-                false
-            } else {
-                current.add(lessonId)
-                true
-            }
-            val updated = profile.copy(
-                completedLessonIds = current,
-                totalXp = profile.totalXp + if (added) 30L else 0L
-            )
-            profile = updated
-            store.saveProfile(updated)
-            if (added) showToast("Materi selesai! +30 XP")
-        },
-        onBookmarkItem = { jp, reading, meaning, category, level, note ->
-            val cleanJp = jp.trim()
-            val existing = studyCards.firstOrNull { it.japanese == cleanJp }
-            if (existing != null) {
-                val updatedCards = studyCards.filterNot { it.id == existing.id }
-                studyCards = updatedCards
-                store.saveStudyCards(updatedCards)
-                showToast("Batal simpan • Dihapus dari Flashcard")
-            } else {
-                val newCard = StudyCard(
-                    id = "card_${System.currentTimeMillis()}",
-                    userId = "local_user",
-                    japanese = cleanJp,
-                    reading = reading,
-                    meaning = meaning,
-                    category = category,
-                    level = level,
-                    note = note
-                )
-                val updatedCards = listOf(newCard) + studyCards
-                studyCards = updatedCards
-                store.saveStudyCards(updatedCards)
-                showToast("Tersimpan ke Flashcard!")
-            }
-        },
-        onSaveExamAttempt = { examType, examTitle, score, maxScore, correctCount, totalQuestions, passed, durationSeconds ->
-            val attempt = ExamAttempt(
-                id = "exam_${System.currentTimeMillis()}",
-                userId = "local_user",
-                examType = examType,
-                examTitle = examTitle,
-                score = score.toLong(),
-                maxScore = maxScore.toLong(),
-                correctCount = correctCount.toLong(),
-                totalQuestions = totalQuestions.toLong(),
-                passed = passed,
-                durationSeconds = durationSeconds.toLong()
-            )
-            val updatedAttempts = listOf(attempt) + examAttempts
-            examAttempts = updatedAttempts
-            store.saveExamAttempts(updatedAttempts)
-
-            val earnedXp = if (passed) 120L else 50L
-            val updatedProfile = profile.copy(totalXp = profile.totalXp + earnedXp)
-            profile = updatedProfile
-            store.saveProfile(updatedProfile)
-            showToast(if (passed) "Lulus simulasi! +$earnedXp XP" else "Hasil tersimpan! +$earnedXp XP")
-        },
-        onSaveGameScore = { gameMode, score, accuracyPercent, maxCombo, xpEarned ->
-            val gs = GameScore(
-                id = "game_${System.currentTimeMillis()}",
-                userId = "local_user",
-                gameMode = gameMode,
-                score = score.toLong(),
-                accuracyPercent = accuracyPercent.toLong(),
-                maxCombo = maxCombo.toLong(),
-                xpEarned = xpEarned.toLong()
-            )
-            val updatedScores = listOf(gs) + gameScores
-            gameScores = updatedScores
-            store.saveGameScores(updatedScores)
-
-            val updatedProfile = profile.copy(
-                totalXp = profile.totalXp + xpEarned.toLong(),
-                bestQuizScore = maxOf(profile.bestQuizScore, score.toLong())
-            )
-            profile = updatedProfile
-            store.saveProfile(updatedProfile)
-            showToast("Skor kuis tersimpan! +$xpEarned XP")
-        },
-        onReviewCard = { card, mastered ->
-            val updatedCards = studyCards.map {
-                if (it.id == card.id) it.copy(mastered = mastered, reviewCount = it.reviewCount + 1L) else it
-            }
-            studyCards = updatedCards
-            store.saveStudyCards(updatedCards)
-            val updatedProfile = profile.copy(totalXp = profile.totalXp + if (mastered) 15L else 5L)
-            profile = updatedProfile
-            store.saveProfile(updatedProfile)
-        },
-        onDeleteCard = { cardId ->
-            val updatedCards = studyCards.filterNot { it.id == cardId }
-            studyCards = updatedCards
-            store.saveStudyCards(updatedCards)
-            showToast("Flashcard dihapus.")
-        },
-        onSendCommunityMessage = { _, _, _ ->
-            showToast("Login dengan akun Google diperlukan untuk mengirim pesan atau file di Komunitas.")
-        },
-        onDeleteCommunityMessage = { messageId ->
-            val target = communityMessages.firstOrNull { it.id == messageId }
-            if (target != null && target.authorId == profile.userId) {
-                val updated = communityMessages.filterNot { it.id == messageId }
-                communityMessages = updated
-                store.saveCommunityMessages(updated)
-                showToast("Pesan dihapus")
-            } else {
-                showToast("Login akun Superadmin diperlukan untuk moderasi pesan.")
-            }
-        },
-        onCreateAnnouncement = { _, _ ->
-            showToast("Login dengan akun Google Superadmin diperlukan untuk membuat pengumuman.")
-        },
-        onToggleAnnouncementActive = { _, _ ->
-            showToast("Login dengan akun Google Superadmin diperlukan untuk mengatur pengumuman.")
-        },
-        onDeleteAnnouncement = { _ ->
-            showToast("Login dengan akun Google Superadmin diperlukan untuk menghapus pengumuman.")
-        },
-        onModerateUser = { _, _, _ ->
-            showToast("Login dengan akun Google Superadmin diperlukan untuk moderasi pengguna.")
-        },
-        onSetUserAdminRole = { _, _ ->
-            showToast("Login dengan akun Google Superadmin diperlukan untuk mengatur hak admin.")
-        },
-        onSignOut = onSignOutToLogin
     )
 }
 

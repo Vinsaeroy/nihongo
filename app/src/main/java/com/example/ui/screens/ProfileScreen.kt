@@ -325,9 +325,11 @@ fun ProfileScreen(
                                         contentColor = ToriiVermilion
                                     )
                                 }
-                                if (isOfflineMode) {
-                                    LevelBadge(text = "OFFLINE")
-                                }
+                                LevelBadge(
+                                    text = "AKUN GOOGLE",
+                                    containerColor = MatchaGreen.copy(alpha = 0.16f),
+                                    contentColor = MatchaGreen
+                                )
                             }
                         }
                     }
@@ -675,7 +677,7 @@ fun ProfileScreen(
             }
         }
 
-        // 7. Sign Out or Offline Note
+        // 7. Sign Out from Google Account
         item {
             if (onSignOut != null) {
                 OutlinedButton(
@@ -697,19 +699,6 @@ fun ProfileScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Keluar dari Akun Google")
-                }
-            } else {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Mode Offline aktif: XP, level, flashcard, dan progres belajar tersimpan aman di perangkat Anda.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(12.dp)
-                    )
                 }
             }
         }

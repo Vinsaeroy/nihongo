@@ -31,8 +31,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
@@ -61,10 +60,7 @@ import com.example.ui.components.sketchDotGridBackground
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit,
-    isOfflineBuild: Boolean = false,
-    initialOfflineName: String = "",
-    onContinueOffline: ((String) -> Unit)? = null
+    onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -72,7 +68,6 @@ fun AuthScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var offlineNameInput by remember(initialOfflineName) { mutableStateOf(initialOfflineName) }
 
     Box(
         modifier = Modifier
@@ -91,14 +86,14 @@ fun AuthScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LevelBadge(text = if (isOfflineBuild) "日本語 • MODE OFFLINE" else "日本語 • MASUK AKUN")
+                LevelBadge(text = "日本語 • MASUK AKUN GOOGLE")
                 Text(
                     text = "Otodidak Kuasai Bahasa Jepang",
                     style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Buku catatan otodidak bahasa Jepang dari nol hingga mahir — 225 Kanji, JFT-Basic, 5 bidang SSW + Mensetsu, dan simulasi ujian penuh.",
+                    text = "Masuk dengan akun Google untuk menyinkronkan progres XP, Flashcard, hasil ujian, dan bergabung di Komunitas Pelajar.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -115,7 +110,7 @@ fun AuthScreen(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(164.dp)
+                        .height(160.dp)
                 )
             }
 
@@ -130,26 +125,26 @@ fun AuthScreen(
                 ) {
                     MinimalFeatureItem(
                         icon = Icons.Outlined.AutoStories,
-                        title = "Kurikulum Lengkap + Audio TTS",
-                        subtitle = "Hiragana, Katakana, 225 Kanji, 170+ Kotoba, 60 Bunpou, 8 Modul JFT & 5 Bidang SSW."
+                        title = "Urutan Belajar Runtut + Cara Tulis Kana",
+                        subtitle = "Latihan goresan Hiragana & Katakana, 225 Kanji, Kotoba, Bunpou, JFT-Basic & SSW."
                     )
                     SketchDivider()
                     MinimalFeatureItem(
                         icon = Icons.Outlined.CheckCircle,
                         title = "Simulasi Ujian Penuh (45–70 Soal)",
-                        subtitle = "Sesuai kisi-kisi & durasi resmi JFT-Basic, 5 SSW, dan JLPT N5–N1."
+                        subtitle = "Sesuai kisi-kisi resmi JFT-Basic A2, 5 SSW, dan JLPT N5–N1 dengan efek suara."
                     )
                     SketchDivider()
                     MinimalFeatureItem(
                         icon = Icons.Outlined.RecordVoiceOver,
-                        title = "Template Mensetsu SSW + Percakapan",
-                        subtitle = "Script wawancara personal 5 bidang & 10 dialog harian/kerja siap praktik."
+                        title = "Mensetsu 6 Bidang SSW + Audio Pelan",
+                        subtitle = "Termasuk Pengolahan Makanan, perkenalan personal, dan percakapan berjeda."
                     )
                     SketchDivider()
                     MinimalFeatureItem(
                         icon = Icons.Outlined.SportsEsports,
-                        title = "Flashcard Kanji & 5 Mini-Game",
-                        subtitle = "Simpan/batal flashcard sekali ketuk dan uji kecepatan setiap hari."
+                        title = "Arena Kuis, Flashcard & Komunitas Cloud",
+                        subtitle = "Berbagi materi gambar/PDF/file di chat komunitas dan naikkan peringkat Top Player."
                     )
                 }
             }
@@ -170,59 +165,53 @@ fun AuthScreen(
                 }
             }
 
-            if (isOfflineBuild) {
-                val canEnterOffline = offlineNameInput.trim().length >= 2
-                SketchCard(
-                    cornerRadius = 12.dp,
-                    shadowOffset = 2.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Masuk sebagai Pelajar (Mode Offline)",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Masukkan nama Anda minimal 2 huruf untuk mulai belajar. Fitur Komunitas & Top Player Global membutuhkan login akun Google pada build Cloud.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedTextField(
-                            value = offlineNameInput,
-                            onValueChange = { offlineNameInput = it },
-                            label = { Text("Nama Pelajar (Wajib Diisi)") },
-                            placeholder = { Text("Contoh: Budi / Rifa") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.outline,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("offline_name_input")
-                        )
-                    }
-                }
+            Spacer(modifier = Modifier.weight(1f))
 
-                Button(
-                    onClick = { onContinueOffline?.invoke(offlineNameInput.trim()) },
-                    enabled = canEnterOffline,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("offline_enter_button")
-                ) {
+            Button(
+                onClick = {
+                    errorMessage = null
+                    isLoading = true
+                    onGoogleSignInClicked(
+                        context = context,
+                        credentialManager = credentialManager,
+                        onAuthSuccess = {
+                            isLoading = false
+                            onAuthSuccess()
+                        },
+                        onAuthError = { msg ->
+                            isLoading = false
+                            errorMessage = msg
+                        },
+                        scope = scope,
+                        onAuthCancelled = {
+                            isLoading = false
+                        }
+                    )
+                },
+                enabled = !isLoading,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("google_sign_in_button")
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Menghubungkan Akun Google...",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                } else {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Login,
                         contentDescription = null,
@@ -230,71 +219,19 @@ fun AuthScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = if (canEnterOffline) "Masuk & Mulai Belajar" else "Isi Nama Anda Terlebih Dahulu",
+                        text = "Masuk dengan Akun Google",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 }
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
-
-                Button(
-                    onClick = {
-                        errorMessage = null
-                        isLoading = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isLoading = false
-                                onAuthSuccess()
-                            },
-                            onAuthError = { msg ->
-                                isLoading = false
-                                errorMessage = msg
-                            },
-                            scope = scope,
-                            onAuthCancelled = {
-                                isLoading = false
-                            }
-                        )
-                    },
-                    enabled = !isLoading,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("google_sign_in_button")
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "Menghubungkan...",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Login,
-                            contentDescription = null,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Masuk dengan Google",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
-                }
             }
+
+            Text(
+                text = "Akun Google digunakan untuk menyimpan progres belajar & akses penuh Komunitas secara aman di Cloud.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

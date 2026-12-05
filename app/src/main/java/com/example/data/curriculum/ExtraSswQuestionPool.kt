@@ -38,13 +38,14 @@ internal data class CompactExamSeed(
 }
 
 /**
- * Bank soal domain SSW (Tokutei Ginou) yang dikurasi untuk melengkapi simulasi 5 sektor
+ * Bank soal domain SSW (Tokutei Ginou) yang dikurasi untuk melengkapi simulasi 6 sektor
  * hingga mencapai jumlah soal penuh sesuai kisi-kisi resmi (45–70 soal).
  */
 internal object ExtraSswQuestionPool {
 
     fun forSector(examType: String): List<CompactExamSeed> = when (examType) {
         "SSW_KAIGO" -> kaigoSeeds
+        "SSW_FOOD_PROC" -> ExtraSswFoodProcPool.foodProcSeeds
         "SSW_FOOD" -> foodSeeds
         "SSW_AGRI" -> agriSeeds
         "SSW_TECH" -> techSeeds
@@ -110,11 +111,11 @@ internal object ExtraSswQuestionPool {
         s("Kaigo Skills", "KAIGO_SKILLS", "Bantuan Berpakaian",
             "Aturan dasar melepas dan memakai pakaian bagi pengguna dengan kelumpuhan satu sisi tubuh (片麻痺) adalah:",
             "片麻痺（かたまひ）のある利用者の着脱介助の基本原則はどれですか。",
-            "Dakkan Kenchaku (脱健着患): lepas dari sisi sehat dulu, pakai dari sisi lumpuh dulu",
+            "Dakken-Chakkan (脱健着患): lepas dari sisi sehat dulu, pakai dari sisi lumpuh dulu",
             "Lepas dari sisi lumpuh dulu, pakai dari sisi sehat dulu",
             "Paksa kedua lengan masuk bersamaan agar cepat selesai",
             "Selalu memilih pakaian yang ketat dan berkancing kecil",
-            "Prinsip resmi SSW Kaigo: 脱健着患 (Dakkan-Chakkan) = lepas sisi sehat (健側), pakai sisi sakit/lumpuh (患側) dulu."),
+            "Prinsip resmi SSW Kaigo: 脱健着患 (Dakken-Chakkan) = lepas sisi sehat (健側), pakai sisi sakit/lumpuh (患側) dulu."),
         s("Kaigo Skills", "KAIGO_SKILLS", "Pengendalian Infeksi",
             "Urutan standar mencuci tangan atau memakai APD (Standard Precautions) yang benar saat menangani kotoran/muntahan adalah:",
             "排泄物や嘔吐物を処理するときの感染予防の基本はどれですか。",
@@ -234,7 +235,7 @@ internal object ExtraSswQuestionPool {
             "Melepas rem agar kursi roda bisa bergeser bebas",
             "Membiarkan pijakan kaki terbuka di depan tulang kering pengguna",
             "Menempatkan kursi roda sejauh 2 meter dari ranjang",
-            "Rem wajib terkunci danフットサポート dilipat agar kursi tidak meluncur dan kaki pengguna tidak terbentur."),
+            "Rem wajib terkunci dan フットサポート dilipat agar kursi tidak meluncur dan kaki pengguna tidak terbentur."),
         s("Kaigo Skills", "KAIGO_SKILLS", "Pencegahan Heatstroke",
             "Langkah mencegah serangan panas (熱中症) pada lansia di musim panas Jepang adalah:",
             "夏の高齢者の熱中症を予防する対策として適切なのはどれですか。",

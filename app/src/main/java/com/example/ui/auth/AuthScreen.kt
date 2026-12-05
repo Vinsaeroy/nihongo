@@ -134,13 +134,13 @@ fun AuthScreen(
                         MinimalFeatureItem(
                             icon = Icons.Outlined.AutoStories,
                             title = "Urutan Belajar Runtut + Cara Tulis Kana",
-                            subtitle = "Latihan goresan Hiragana & Katakana, 225 Kanji, Kotoba, Bunpou, JFT-Basic & SSW."
+                            subtitle = "Latihan goresan Hiragana & Katakana, 378 Kanji, Kotoba, Bunpou, JFT-Basic & SSW."
                         )
                         SketchDivider()
                         MinimalFeatureItem(
                             icon = Icons.Outlined.CheckCircle,
                             title = "Simulasi Ujian Penuh (45–70 Soal)",
-                            subtitle = "Sesuai kisi-kisi resmi JFT-Basic A2, 5 SSW, dan JLPT N5–N1 dengan efek suara."
+                            subtitle = "Sesuai kisi-kisi resmi JFT-Basic A2, 6 SSW, dan JLPT N5–N1 dengan efek suara."
                         )
                         SketchDivider()
                         MinimalFeatureItem(

@@ -269,9 +269,9 @@ internal object SswMensetsuExtraSectors {
                     sectorGoalId = "menguasai pelayanan & Keigo kelas atas serta menargetkan posisi leader front desk / SSW 2."
                 )
             ),
-            reverseQuestionJp = "御ホテルへお越しになるお客様に特に喜ばれているサービスや、入社前に磨いておくべき敬語はありますか。",
-            reverseQuestionReading = "おほてるへ　おこしになる　おきゃくさまに　とくに　よろこばれている　さーびすや、にゅうしゃまえに　みがいておくべき　けいごは　ありますか。",
-            reverseQuestionRomaji = "Ohoteru e okoshi ni naru okyakusama ni toku ni yorokobarete iru saabisu ya, nyuusha mae ni migaite okubeki keigo wa arimasu ka.",
+            reverseQuestionJp = "こちらのホテルへお越しになるお客様に特に喜ばれているサービスや、入社前に磨いておくべき敬語はありますか。",
+            reverseQuestionReading = "こちらの　ほてるへ　おこしになる　おきゃくさまに　とくに　よろこばれている　さーびすや、にゅうしゃまえに　みがいておくべき　けいごは　ありますか。",
+            reverseQuestionRomaji = "Kochira no hoteru e okoshi ni naru okyakusama ni toku ni yorokobarete iru saabisu ya, nyuusha mae ni migaite okubeki keigo wa arimasu ka.",
             reverseQuestionId = "Layanan apa yang paling disukai tamu di hotel Anda, dan ungkapan Keigo apa yang sebaiknya saya latih sebelum mulai bekerja?",
             extraReverseQuestionJp = "ホテル周辺で、お客様からよく質問される観光スポットなどはありますか。",
             extraReverseQuestionReading = "ほてるしゅうへんで、おきゃくさまから　よく　しつもんされる　かんこうすぽっとなどは　ありますか。",

@@ -315,6 +315,8 @@ object JapaneseReadingHelper {
         val trimmed = jp.trim()
         if (trimmed.isEmpty()) return null
         SENTENCE_ROMANIZATION_MAP[trimmed]?.let { return it }
+        ExtendedRomanizationMap.entries[trimmed]?.let { return it }
+        DriveRomanizationMap.entries[trimmed]?.let { return it }
         if (!KANJI_REGEX.containsMatchIn(trimmed)) {
             return kanaToRomaji(trimmed)
         }

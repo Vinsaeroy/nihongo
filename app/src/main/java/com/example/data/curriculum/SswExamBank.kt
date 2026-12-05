@@ -5,12 +5,13 @@ import com.example.data.model.ExamQuestion
 import com.example.data.model.ExamSectionRule
 
 /**
- * Bank soal simulasi resmi lengkap untuk seluruh 5 bidang SSW (Tokutei Ginou / Specified Skilled Worker):
- * 1. SSW Kaigo (介護) — Skills Evaluation Test + Nursing Care Japanese (10 soal, 2 seksi resmi, lulus >= 60% tiap seksi)
- * 2. SSW Restoran / Gaishoku (外食業) — Hygiene Control, Food Prep, Customer Service (10 soal, lulus >= 65%)
- * 3. SSW Pertanian / Nougyou (農業 ASAT) — Budidaya, Pestisida, Greenhouse & K3 (10 soal, lulus >= 60%)
- * 4. SSW Manufaktur & K3 Pabrik / Seizou (製造) — K3 Darurat, 5S, QC & Ho-Ren-So (10 soal, lulus >= 65%)
- * 5. SSW Perhotelan / Shukuhaku (宿泊業) — Front Desk, Housekeeping, Hospitality & Keluhan (10 soal, lulus >= 65%)
+ * Bank soal simulasi resmi lengkap untuk seluruh 6 bidang SSW (Tokutei Ginou / Specified Skilled Worker):
+ * 1. SSW Kaigo (介護) — Skills Evaluation Test + Nursing Care Japanese (2 seksi resmi, lulus >= 60% tiap seksi)
+ * 2. SSW Pengolahan Makanan (飲食料品製造業) — Sanitasi HACCP Pabrik, Proses Produksi K3, Mutu & Benda Asing (lulus >= 65%)
+ * 3. SSW Restoran / Gaishoku (外食業) — Hygiene Control, Food Prep, Customer Service (lulus >= 65%)
+ * 4. SSW Pertanian / Nougyou (農業 ASAT) — Budidaya, Pestisida, Greenhouse & K3 (lulus >= 60%)
+ * 5. SSW Manufaktur & K3 Pabrik / Seizou (製造) — K3 Darurat, 5S, QC & Ho-Ren-So (lulus >= 65%)
+ * 6. SSW Perhotelan / Shukuhaku (宿泊業) — Front Desk, Housekeeping, Hospitality & Keluhan (lulus >= 65%)
  */
 object SswExamBank {
 
@@ -68,7 +69,7 @@ object SswExamBank {
                     section = "Kaigo Skills",
                     scoringGroup = "KAIGO_SKILLS",
                     subTypeLabel = "Bantuan Berpakaian (身じたく)",
-                    promptId = "Saat memakaikan baju pada lansia yang sisi kanannya lumpuh (右片麻痺), prinsip 'Dakkan-Kenchaku' (脱健着患) berarti:",
+                    promptId = "Saat memakaikan baju pada lansia yang sisi kanannya lumpuh (右片麻痺), prinsip 'Dakken-Chakkan' (脱健着患) berarti:",
                     japanesePrompt = "右側に麻痺がある利用者の着替えで、正しい順番はどれですか。",
                     options = listOf(
                         "Melepas dari sisi kiri (sehat), memakai dari sisi kanan (sakit)",
@@ -77,7 +78,7 @@ object SswExamBank {
                         "Bebas tergantung arah pintu"
                     ),
                     correctIndex = 0,
-                    explanationId = "脱健着患 (Dakkan-Kenchaku): Lepas mulai dari sisi sehat (kiri), pakai mulai dari sisi lumpuh (kanan)."
+                    explanationId = "脱健着患 (Dakken-Chakkan): Lepas mulai dari sisi sehat (kiri), pakai mulai dari sisi lumpuh (kanan)."
                 ),
                 ExamQuestion(
                     id = "sk_4",
@@ -190,7 +191,177 @@ object SswExamBank {
             )
         ),
 
-        // 2. SSW GAISHOKU (Restoran & F&B)
+        // 2. SSW PENGOLAHAN MAKANAN (飲食料品製造業 — OTAFF)
+        ExamBlueprint(
+            examType = "SSW_FOOD_PROC",
+            title = "Simulasi SSW Pengolahan Makanan (食品製造)",
+            shortBadge = "SSW PANGAN",
+            description = "Kisi-kisi resmi OTAFF Inshokuryouhin Seizou: Sanitasi & HACCP Pabrik, Proses Produksi & K3 Mesin, serta Kontrol Mutu & Benda Asing.",
+            durationMinutes = 80,
+            maxScore = 100,
+            passingScore = 65,
+            categoryGroup = "SSW",
+            officialBlueprintNote = "3 Bidang Resmi OTAFF Pabrik Pangan • Sanitasi HACCP, Produksi K3 & Mutu (Lulus ≥ 65/100)",
+            sectionRules = listOf(
+                ExamSectionRule("FP_HYGIENE", "Sanitasi & HACCP Pabrik (衛生管理)", maxScore = 40, passingScore = 0),
+                ExamSectionRule("FP_PROCESS", "Proses Produksi & K3 (製造・安全)", maxScore = 30, passingScore = 0),
+                ExamSectionRule("FP_QUALITY", "Mutu & Benda Asing (品質・異物)", maxScore = 30, passingScore = 0)
+            ),
+            questions = listOf(
+                ExamQuestion(
+                    id = "sfp_1",
+                    section = "Sanitasi & HACCP",
+                    scoringGroup = "FP_HYGIENE",
+                    subTypeLabel = "Standar Pakaian Higienis (衛生服)",
+                    promptId = "Sebelum masuk ke ruang produksi pabrik makanan, hal wajib pada seragam kerja (衛生服) adalah:",
+                    japanesePrompt = "食品工場の作業室に入る前、衛生服の着用で正しいのはどれですか。",
+                    options = listOf(
+                        "Memastikan rambut tertutup penuh di dalam topi/hairnet dan membersihkan baju dengan roller perekat (粘着ローラー)",
+                        "Membiarkan poni rambut keluar agar nyaman melihat",
+                        "Menyimpan ponsel pribadi di saku dada seragam",
+                        "Menggulung lengan baju kerja di atas siku"
+                    ),
+                    correctIndex = 0,
+                    explanationId = "Rambut adalah penyebab utama 異物混入 (kontaminasi benda asing); tutup penuh dengan hairnet/topi dan pakai 粘着ローラー."
+                ),
+                ExamQuestion(
+                    id = "sfp_2",
+                    section = "Sanitasi & HACCP",
+                    scoringGroup = "FP_HYGIENE",
+                    subTypeLabel = "Kontrol Suhu Sterilisasi (加熱殺菌)",
+                    promptId = "Standar umum pemanasan inti makanan (中心温度) untuk memusnahkan bakteri patogen utama di pabrik pangan adalah:",
+                    japanesePrompt = "食中毒菌を死滅させるための一般的な加熱基準（中心温度）はどれですか。",
+                    options = listOf("55°C selama 10 detik", "75°C atau lebih selama minimal 1 menit", "45°C selama 5 menit", "30°C selama 10 menit"),
+                    correctIndex = 1,
+                    explanationId = "Standar HACCP Jepang: suhu inti minimal 75°C selama ≥1 menit (85–90°C ≥90 detik untuk Norovirus)."
+                ),
+                ExamQuestion(
+                    id = "sfp_3",
+                    section = "Sanitasi & HACCP",
+                    scoringGroup = "FP_HYGIENE",
+                    subTypeLabel = "Air Shower & Cuci Tangan",
+                    promptId = "Fungsi utama melewati 'Air Shower' (エアシャワー) sebelum masuk ruang produksi bersih adalah:",
+                    japanesePrompt = "製造室に入る前に「エアシャワー」を通る主な目的はどれですか。",
+                    options = listOf(
+                        "Meniup dan membersihkan debu serta rambut halus yang masih menempel di seragam",
+                        "Mengeringkan makanan yang baru dicuci",
+                        "Mendinginkan suhu badan saat musim panas saja",
+                        "Menggantikan kewajiban mencuci tangan dengan sabun"
+                    ),
+                    correctIndex = 0,
+                    explanationId = "Air shower membantu membersihkan debu/rambut di seragam setelah roller perekat, tetapi TIDAK menggantikan cuci tangan."
+                ),
+                ExamQuestion(
+                    id = "sfp_4",
+                    section = "Sanitasi & HACCP",
+                    scoringGroup = "FP_HYGIENE",
+                    subTypeLabel = "Pengendalian Hama Pabrik",
+                    promptId = "Salah satu langkah penting mencegah serangga/tikus (防虫・防鼠) masuk ke pabrik makanan adalah:",
+                    japanesePrompt = "食品工場で害虫やねずみの侵入を防ぐための正しい対策はどれですか。",
+                    options = listOf(
+                        "Membiarkan pintu luar pabrik terbuka lebar sepanjang shift",
+                        "Menutup rapat pintu/celah, menjaga kebersihan saluran air (排水溝), dan membuang sampah tertutup",
+                        "Menumpuk kardus bahan mentah tepat di depan pintu bersih",
+                        "Menyimpan sisa makanan terbuka di lantai semalaman"
+                    ),
+                    correctIndex = 1,
+                    explanationId = "Tutup pintu rapat, bersihkan saluran air, dan hindari kardus kotor masuk zona bersih untuk mencegah hama."
+                ),
+                ExamQuestion(
+                    id = "sfp_5",
+                    section = "Produksi & K3",
+                    scoringGroup = "FP_PROCESS",
+                    subTypeLabel = "K3 Konveyor & Mesin",
+                    promptId = "Saat bahan makanan tersangkut di ban berjalan (ベルトコンベア) yang masih bergerak, tindakan yang benar adalah:",
+                    japanesePrompt = "動いているベルトコンベアに食品や袋が挟まったとき、正しい対応はどれですか。",
+                    options = listOf(
+                        "Langsung menariknya dengan tangan saat konveyor berjalan",
+                        "Menekan tombol berhenti/darurat untuk menghentikan mesin total lalu melapor leader",
+                        "Mendorongnya dengan pisau baja sambil berjalan",
+                        "Membiarkannya sampai mesin rusak sendiri"
+                    ),
+                    correctIndex = 1,
+                    explanationId = "Prinsip K3 pabrik pangan: 止める (hentikan mesin), 呼ぶ (panggil leader), 待つ (tunggu instruksi) agar tangan tidak terjepit."
+                ),
+                ExamQuestion(
+                    id = "sfp_6",
+                    section = "Produksi & K3",
+                    scoringGroup = "FP_PROCESS",
+                    subTypeLabel = "Kontrol Suhu Ruang Dingin",
+                    promptId = "Mengapa suhu ruang pengolahan bento/daging di pabrik makanan Jepang dijaga dingin (sekitar 10–15°C atau ruang dingin ≤10°C)?",
+                    japanesePrompt = "食品工場の作業場や冷蔵庫を低温に保つ主な理由はどれですか。",
+                    options = listOf(
+                        "Menekan perkembangbiakan bakteri perusak dan bakteri penyebab keracunan makanan",
+                        "Supaya mesin pengemas bekerja lebih lambat",
+                        "Agar pekerja tidak perlu memakai sarung tangan",
+                        "Karena semua bakteri langsung mati pada suhu 10°C"
+                    ),
+                    correctIndex = 0,
+                    explanationId = "Suhu dingin menghambat pertumbuhan bakteri (増やさない), bukan membunuhnya; tetap wajib sanitasi dan pemanasan tepat."
+                ),
+                ExamQuestion(
+                    id = "sfp_7",
+                    section = "Produksi & K3",
+                    scoringGroup = "FP_PROCESS",
+                    subTypeLabel = "Pencatatan Produksi (記録)",
+                    promptId = "Jika suhu kulkas penyimpanan ternyata naik melewati batas standar pada pengecekan pagi, tindakan yang benar adalah:",
+                    japanesePrompt = "冷蔵庫の温度が基準より高くなっていることに気づいたとき、どうすべきですか。",
+                    options = listOf(
+                        "Tetap menulis angka normal palsu agar tidak dimarahi",
+                        "Mencatat suhu sebenarnya dan segera melaporkan ke pemimpin lini (報連相)",
+                        "Membiarkan pintu kulkas terbuka lebih lebar",
+                        "Menunggu hingga besok untuk melihat apakah turun sendiri"
+                    ),
+                    correctIndex = 1,
+                    explanationId = "Pemalsuan catatan HACCP adalah pelanggaran serius; catat fakta sebenarnya dan segera lakukan 報連相."
+                ),
+                ExamQuestion(
+                    id = "sfp_8",
+                    section = "Mutu & Benda Asing",
+                    scoringGroup = "FP_QUALITY",
+                    subTypeLabel = "Inspeksi Detektor Logam",
+                    promptId = "Alat yang digunakan di akhir lini pengemasan pabrik makanan untuk mendeteksi serpihan besi atau baja tahan karat adalah:",
+                    japanesePrompt = "包装された製品の中に金属片が混入していないか検査する機械はどれですか。",
+                    options = listOf("金属探知機 (Detektor Logam)", "エアコン (Pendingin Udara)", "電子レンジ (Microwave)", "冷蔵庫 (Kulkas)"),
+                    correctIndex = 0,
+                    explanationId = "金属探知機 (kinzoku tanchiki) dan X線異物検査機 adalah perangkat CCP utama untuk mencegah kontaminasi benda asing."
+                ),
+                ExamQuestion(
+                    id = "sfp_9",
+                    section = "Mutu & Benda Asing",
+                    scoringGroup = "FP_QUALITY",
+                    subTypeLabel = "Pengecekan Tanggal Kemasan",
+                    promptId = "Saat bertugas mengecek cetakan tanggal kedaluwarsa (賞味期限印字) di lini kemasan, hal yang wajib diperiksa adalah:",
+                    japanesePrompt = "商品の「賞味期限印字」のチェックで確認すべき点はどれですか。",
+                    options = listOf(
+                        "Tanggal benar sesuai jadwal produksi, cetak jelas tidak buram, dan posisinya tepat",
+                        "Hanya warna plastik kemasannya saja",
+                        "Tidak perlu dicek setelah produk pertama selesai",
+                        "Boleh dibiarkan jika 1 digit angka terpotong"
+                    ),
+                    correctIndex = 0,
+                    explanationId = "Tanggal salah atau buram dapat mengakibatkan produk ditarik massal (リコール) dari pasaran."
+                ),
+                ExamQuestion(
+                    id = "sfp_10",
+                    section = "Mutu & Benda Asing",
+                    scoringGroup = "FP_QUALITY",
+                    subTypeLabel = "Pencegahan Kontaminasi Alergen",
+                    promptId = "Bila ada bahan mengandung telur atau gandum (alergen wajib) di pabrik, cara penyimpanannya yang tepat adalah:",
+                    japanesePrompt = "アレルゲン（卵・小麦など）を含む原材料の保管方法として正しいのはどれですか。",
+                    options = listOf(
+                        "Dipisahkan tempatnya, diberi label jelas, dan wadah/sendok takarnya dibedakan dari bahan lain",
+                        "Dicampur terbuka dalam satu rak bersama bahan non-alergen",
+                        "Disimpan tanpa penutup di bawah rak tepung gandum",
+                        "Menggunakan timbangan yang sama tanpa dibersihkan"
+                    ),
+                    correctIndex = 0,
+                    explanationId = "Pemisahan penyimpanan, pelabelan warna jelas, dan pemisahan alat takar mencegah kontaminasi alergen (アレルゲン混入)."
+                )
+            )
+        ),
+
+        // 3. SSW GAISHOKU (Restoran & F&B)
         ExamBlueprint(
             examType = "SSW_FOOD",
             title = "Simulasi SSW Restoran (外食業)",

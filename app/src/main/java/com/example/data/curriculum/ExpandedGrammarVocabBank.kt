@@ -48,7 +48,7 @@ internal object ExpandedGrammarVocabBank {
         g("gr_n5_12", "〜ほうがいいです", "hou ga ii desu", "N5", "Sebaiknya ~ (saran)",
             "KK bentuk た / ない + ほうがいいです", "Memberikan saran yang bijak untuk kesehatan atau keselamatan.",
             "熱があるなら、早く休んだほうがいいですよ。", "Kalau demam, sebaiknya cepat beristirahat ya."),
-        g("gr_n5_13", "〜ことができます / 好き・上手", "ga suki / ga jouzu", "N5", "Suka / Pandai / Mengerti ~ (partikel が)",
+        g("gr_n5_13", "〜が好きです / 上手です", "ga suki desu / jouzu desu", "N5", "Suka / Pandai / Mengerti ~ (partikel が)",
             "KB + が + 好きです / 上手です / 分かります", "Kata sifat kesukaan/kemampuan memakai partikel が, bukan を.",
             "私は日本の料理が好きです。", "Saya suka masakan Jepang."),
         g("gr_n5_14", "〜より〜のほうが", "yori ... no hou ga", "N5", "Lebih ~ daripada ~",

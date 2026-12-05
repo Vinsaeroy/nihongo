@@ -6,7 +6,7 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /**
- * Mengembangkan seluruh 11 blueprint ujian (JFT-Basic A2, 5 SSW, JLPT N5–N1) menjadi
+ * Mengembangkan seluruh 12 blueprint ujian (JFT-Basic A2, 6 SSW, JLPT N5–N1) menjadi
  * simulasi penuh berjumlah 45–70 soal sesuai kisi-kisi, komposisi seksi, dan durasi resmi.
  * Menggunakan pemilihan distraktor deterministik O(1) agar instant (<5ms) tanpa lag UI.
  */
@@ -41,6 +41,15 @@ internal object FullExamExpander {
             sections = listOf(
                 SectionTarget("KAIGO_SKILLS", "Kaigo Skills", 45),
                 SectionTarget("KAIGO_JP", "Kaigo Japanese", 15)
+            )
+        ),
+        "SSW_FOOD_PROC" to OfficialProfile(
+            durationMinutes = 80,
+            officialNote = "45 Soal Penuh • 80 Menit • Resmi OTAFF Pabrik Pangan (15 Sanitasi HACCP + 15 Produksi & K3 + 15 Mutu & Benda Asing) • Lulus ≥ 65/100",
+            sections = listOf(
+                SectionTarget("FP_HYGIENE", "Sanitasi & HACCP", 15),
+                SectionTarget("FP_PROCESS", "Produksi & K3", 15),
+                SectionTarget("FP_QUALITY", "Mutu & Benda Asing", 15)
             )
         ),
         "SSW_FOOD" to OfficialProfile(

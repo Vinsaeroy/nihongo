@@ -293,13 +293,17 @@ private fun KotobaDictionarySection(
     onSpeakJapanese: (String, Boolean) -> Unit,
     onBookmarkItem: (String, String, String, String, String, String) -> Unit
 ) {
-    val levelFilters = listOf("SEMUA", "N5", "N4", "N3", "N2", "N1", "JFT_A2", "SSW")
+    val levelFilters = listOf("SEMUA", "N5", "N4", "N3", "N2", "N1", "JFT_A2", "SSW", "UNGKAPAN")
     var selectedLevel by remember { mutableStateOf("SEMUA") }
     val normalizedQuery = query.trim().lowercase()
 
     val filteredVocab = remember(selectedLevel, normalizedQuery) {
         KotobaBank.allVocab.filter { v ->
-            val matchLevel = selectedLevel == "SEMUA" || v.level == selectedLevel
+            val matchLevel = when (selectedLevel) {
+                "SEMUA" -> true
+                "UNGKAPAN" -> v.category == "UNGKAPAN"
+                else -> v.level == selectedLevel
+            }
             val matchQuery = normalizedQuery.isEmpty() ||
                 v.japanese.lowercase().contains(normalizedQuery) ||
                 v.reading.lowercase().contains(normalizedQuery) ||
@@ -327,6 +331,7 @@ private fun KotobaDictionarySection(
                     val label = when (lvl) {
                         "SEMUA" -> "Semua (${KotobaBank.allVocab.size})"
                         "JFT_A2" -> "JFT A2"
+                        "UNGKAPAN" -> "Ungkapan"
                         else -> lvl
                     }
                     FilterChip(

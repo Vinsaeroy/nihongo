@@ -29,8 +29,8 @@ data class ExamEvaluation(
 
 object ExamBank {
 
-    /** Total jumlah paket simulasi penuh (JFT-Basic + 5 SSW + JLPT N5–N1) tanpa memicu inisialisasi berat di Beranda. */
-    const val TOTAL_EXAMS = 11
+    /** Total jumlah paket simulasi penuh (JFT-Basic + 6 SSW + JLPT N5–N1) tanpa memicu inisialisasi berat di Beranda. */
+    const val TOTAL_EXAMS = 12
 
     private val jftSectionRules = listOf(
         ExamSectionRule(code = "MOJI_GOI", label = "Sesi 1: Moji & Goi (文字・語彙)", maxScore = 60, passingScore = 0),
@@ -285,7 +285,7 @@ object ExamBank {
      * Evaluasi hasil ujian sesuai sistem penilaian resmi:
      * - JLPT N5–N1: penilaian ganda (total skor >= passingScore DAN setiap seksi >= nilai minimum seksi) + CEFR terbaru.
      * - JFT-Basic A2: skala resmi 10–250, lulus >= 200/250, dengan rincian diagnostik 4 sesi resmi.
-     * - SSW (5 Bidang Lengkap: Kaigo, Restoran, Pertanian ASAT, Pabrik, Perhotelan): skala 0–100, Kaigo dengan ambang ganda Skills & Japanese >= 60%.
+     * - SSW (6 Bidang Lengkap: Kaigo, Pengolahan Makanan, Restoran, Pertanian ASAT, Pabrik, Perhotelan): skala 0–100, Kaigo dengan ambang ganda Skills & Japanese >= 60%.
      */
     fun evaluateAttempt(blueprint: ExamBlueprint, answers: Map<Int, Int>): ExamEvaluation {
         val totalQuestions = blueprint.questions.size.coerceAtLeast(1)

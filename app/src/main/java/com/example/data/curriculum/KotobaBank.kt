@@ -63,6 +63,9 @@ object KotobaBank {
             addAll(JlptCurriculum.vocabList)
             addAll(JftSswCurriculum.jftModules.flatMap { it.keyExpressions })
             addAll(JftSswCurriculum.sswSectors.flatMap { it.vocabList })
+            addAll(DriveModul6VerbsAdjsBank.entries)
+            addAll(DriveModul6NounsBank.entries)
+            addAll(DriveModul5ExpressionsBank.entries)
         }
         merged.distinctBy { it.japanese }
     }

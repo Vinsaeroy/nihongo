@@ -277,7 +277,11 @@ object QuizGameBank {
     // ------------------------------------------------------------------------
     private fun buildChoukaiPool(): List<QuizPrompt> {
         val prompts = mutableListOf<QuizPrompt>()
-        prompts += choukaiScenarioQuestions
+        prompts += choukaiScenarioQuestions.map { q ->
+            val indexed = q.options.mapIndexed { idx, opt -> idx to opt }.shuffled()
+            val newCorrect = indexed.indexOfFirst { it.first == q.correctIndex }.coerceAtLeast(0)
+            q.copy(options = indexed.map { it.second }, correctIndex = newCorrect)
+        }
 
         // Dynamic audio comprehension from SSW SOP & safety phrases
         val allSafety = JftSswCurriculum.sswSectors.flatMap { sector ->
@@ -500,7 +504,7 @@ object QuizGameBank {
             "ch_9", "🔊 Tekan Putar Audio",
             "Dengarkan percakapan di konbini saat beli bento:",
             "お弁当、温めますか。",
-            listOf("Apakah bentonya mau dihangatkan?", "Apakah butuh sumpit?", "Apakah ingin bayar tunai?", "Bentonyanya sudah habis"),
+            listOf("Apakah bentonya mau dihangatkan?", "Apakah butuh sumpit?", "Apakah ingin bayar tunai?", "Bentonya sudah habis"),
             0, "温めますか (atatamemasu ka) = Apakah mau dipanaskan/dihangatkan?", "CHOUKAI KONBINI"
         ),
         QuizPrompt(

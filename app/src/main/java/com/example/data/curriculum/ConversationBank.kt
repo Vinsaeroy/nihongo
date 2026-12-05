@@ -386,7 +386,7 @@ object ConversationBank {
         ),
         ConversationScenario(
             id = "kaiwa_factory",
-            category = "Kerja SSW",
+            category = "Kerja & SSW",
             level = "SSW / N4",
             titleId = "Ho-Ren-So Lapor Masalah Mesin Pabrik",
             titleJp = "工場での報連相（異常報告）",
@@ -426,7 +426,7 @@ object ConversationBank {
         ),
         ConversationScenario(
             id = "kaiwa_restaurant_ssw",
-            category = "Kerja SSW",
+            category = "Kerja & SSW",
             level = "SSW / JFT A2",
             titleId = "Melayani Pesanan & Alergi di Restoran",
             titleJp = "飲食店での接客とアレルギー確認",

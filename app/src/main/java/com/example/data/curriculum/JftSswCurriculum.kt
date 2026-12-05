@@ -5,7 +5,7 @@ import com.example.data.model.SswSector
 import com.example.data.model.VocabEntry
 
 /**
- * Kurikulum lengkap JFT-Basic A2 (8 modul tematik Irodori A2) & SSW / Tokutei Ginou (5 sektor kerja lengkap).
+ * Kurikulum lengkap JFT-Basic A2 (8 modul tematik Irodori A2) & SSW / Tokutei Ginou (6 sektor kerja lengkap).
  */
 object JftSswCurriculum {
     private fun v(
@@ -25,7 +25,7 @@ object JftSswCurriculum {
                 v("jft_v1b", "資源ゴミ", "しげんごみ", "shigen gomi", "Sampah daur ulang (botol/kaleng/kertas)", "JFT_A2", "JFT", "ペットボトルは洗って資源ゴミに出します。", "Botol plastik dicuci lalu dibuang ke sampah daur ulang."),
                 v("jft_v1c", "分別する", "ぶんべつする", "bunbetsu suru", "Memilah sampah sesuai kategori", "JFT_A2", "JFT", "ゴミはルール通りに分別してください。", "Tolong pilah sampah sesuai aturan."),
                 v("jft_v1d", "家賃", "やちん", "yachin", "Biaya sewa rumah/apartemen", "JFT_A2", "JFT", "家賃は毎月25日に振り込みます。", "Uang sewa ditransfer setiap tanggal 25."),
-                v("jft_v1e", "隣人・近所", "きんじょ", "kinjo", "Tetangga / Lingkungan sekitar", "JFT_A2", "JFT", "引っ越したら近所の人に挨拶します。", "Setelah pindah, menyapa tetangga sekitar."),
+                v("jft_v1e", "近所", "きんじょ", "kinjo", "Tetangga / Lingkungan sekitar", "JFT_A2", "JFT", "引っ越したら近所の人に挨拶します。", "Setelah pindah, menyapa tetangga sekitar."),
                 v("jft_v1f", "回覧板", "かいらんばん", "kairanban", "Papan pengumuman keliling RT/warga", "JFT_A2", "JFT", "回覧板を読んだら隣の家へ回します。", "Setelah membaca pengumuman warga, teruskan ke rumah sebelah.")
             ),
             tipsId = "Di JFT-Basic bagian Moji & Goi, hafalkan Kanji papan petunjuk: 入口 (iriguchi), 出口 (deguchi), 禁煙 (kin'en), 立入禁止 (tachiiri kinshi), dan 営業中 (eigyouchuu)."
@@ -160,7 +160,7 @@ object JftSswCurriculum {
                 v("ssw_k5", "入浴介助", "にゅうよくかいじょ", "nyuuyoku kaijo", "Pendampingan mandi", "SSW", "SSW", "入浴介助の前に湯温を測ります。", "Mengukur suhu air sebelum pendampingan mandi."),
                 v("ssw_k6", "自立支援", "じりつしえん", "jiritsu shien", "Dukungan kemandirian lansia", "SSW", "SSW", "できることはご自身で行えるよう自立支援します。", "Mendukung kemandirian agar hal yang bisa dilakukan tetap dikerjakan sendiri."),
                 v("ssw_k7", "認知症", "にんちしょう", "ninchishou", "Demensia / Penurunan daya ingat", "SSW", "SSW", "認知症の方には否定せず寄り添います。", "Pada pengguna demensia, dampingi tanpa membantah."),
-                v("ssw_k8", "片麻痺", "かたまひ", "katamahi", "Kelumpuhan satu sisi tubuh (kanan/kiri)", "SSW", "SSW", "片麻痺の方の着替えは脱健着患が基本です。", "Ganti baju kelumpuhan satu sisi memakai prinsip Dakkan-Chakkan."),
+                v("ssw_k8", "片麻痺", "かたまひ", "katamahi", "Kelumpuhan satu sisi tubuh (kanan/kiri)", "SSW", "SSW", "片麻痺の方の着替えは脱健着患が基本です。", "Ganti baju kelumpuhan satu sisi memakai prinsip Dakken-Chakkan."),
                 v("ssw_k9", "口腔ケア", "こうくうけあ", "koukuu kea", "Perawatan kebersihan mulut & gigi", "SSW", "SSW", "毎食後の口腔ケアで肺炎を予防します。", "Cegah pneumonia dengan perawatan mulut setiap selesai makan."),
                 v("ssw_k10", "申し送り", "もうしおくり", "moushiokuri", "Serah terima laporan antar shift", "SSW", "SSW", "夜勤スタッフへ今日の様子を申し送りします。", "Menyampaikan kondisi hari ini ke staf shift malam.")
             ),
@@ -173,10 +173,37 @@ object JftSswCurriculum {
             )
         ),
         SswSector(
+            id = "ssw_food_proc",
+            code = "SSW_FOOD_PROC",
+            titleId = "Pengolahan Makanan (Pabrik Pangan)",
+            titleJp = "飲食料品製造業",
+            descriptionId = "Kuasai sanitasi ketat pabrik makanan & minuman (bento, roti, daging, ikan), HACCP, pencegahan benda asing (異物混入防止), kontrol suhu ruang dingin, serta K3 mesin lini produksi.",
+            examInfo = "Ujian Resmi OTAFF: 45 Soal (Sanitasi HACCP, Proses Produksi & K3 Pabrik Pangan) • 80 Menit • Lulus ≥65%",
+            vocabList = listOf(
+                v("ssw_fp1", "粘着ローラー", "ねんちゃくろーらー", "nenchaku rooraa", "Roller perekat pembersih rambut/debu seragam", "SSW", "SSW", "入室前に粘着ローラーで服の毛髪を取ります。", "Sebelum masuk ruangan, bersihkan rambut di seragam dengan roller perekat."),
+                v("ssw_fp2", "エアシャワー", "えあしゃわー", "ea shawaa", "Ruang semburan udara pembersih debu pabrik", "SSW", "SSW", "エアシャワーを浴びてから製造室に入ります。", "Masuk ruang produksi setelah melewati air shower."),
+                v("ssw_fp3", "金属探知機", "きんぞくたんちき", "kinzoku tanchiki", "Mesin detektor logam inspeksi produk", "SSW", "SSW", "包装後の商品はすべて金属探知機に通します。", "Semua produk setelah dikemas dilewatkan ke detektor logam."),
+                v("ssw_fp4", "衛生服", "えいせいふく", "eiseifuku", "Seragam higienis ruang produksi pangan", "SSW", "SSW", "髪の毛が出ないよう衛生服と帽子を正しく着ます。", "Kenakan seragam higienis dan topi dengan benar agar rambut tidak keluar."),
+                v("ssw_fp5", "殺菌", "さっきん", "sakkin", "Sterilisasi / Pembasmian bakteri", "SSW", "SSW", "加熱殺菌の温度と時間を記録表に書きます。", "Catat suhu dan waktu sterilisasi pemanasan di lembar catatan."),
+                v("ssw_fp6", "包装・梱包", "ほうそう・こんぽう", "housou / konpou", "Pengemasan produk & pengepakan kardus", "SSW", "SSW", "包装のシール漏れがないか目視で確認します。", "Periksa secara visual apakah ada kebocoran segel kemasan."),
+                v("ssw_fp7", "異物検査", "いぶつけんさ", "ibutsu kensa", "Inspeksi pemeriksaan benda asing", "SSW", "SSW", "X線検査機と目視で異物検査を徹底します。", "Lakukan pemeriksaan benda asing ketat dengan mesin X-ray dan visual."),
+                v("ssw_fp8", "賞味期限印字", "しょうみきげんいんじ", "shoumi kigen inji", "Pencetakan tanggal kedaluwarsa pada kemasan", "SSW", "SSW", "賞味期限印字がかすれていないか必ず確認します。", "Pastikan cetakan tanggal kedaluwarsa tidak buram atau terpotong."),
+                v("ssw_fp9", "アレルゲン管理", "あれるげんかんり", "arerugen kanri", "Pengendalian bahan alergen antar lini", "SSW", "SSW", "アレルゲン管理のため製造ラインを十分に洗浄します。", "Cuci lini produksi secara menyeluruh untuk pengendalian alergen."),
+                v("ssw_fp10", "冷蔵・冷凍管理", "れいぞう・れいとうかんり", "reizou / reitou kanri", "Kontrol suhu ruang dingin & beku", "SSW", "SSW", "毎日始業前に冷蔵・冷凍管理の温度を確認します。", "Cek suhu ruang dingin dan beku setiap hari sebelum mulai kerja.")
+            ),
+            safetyPhrases = listOf(
+                "手洗いとアルコール消毒を徹底します。" to "Lakukan cuci tangan dan disinfeksi alkohol secara ketat.",
+                "床に落ちた食材は絶対に商品に戻しません。" to "Bahan yang jatuh ke lantai tidak boleh dimasukkan kembali ke produk.",
+                "機械の清掃前に必ず電源を切ります。" to "Wajib matikan sumber listrik sebelum membersihkan mesin.",
+                "手に傷や下痢があるときは出勤前に報告します。" to "Jika ada luka di tangan atau diare, wajib lapor sebelum masuk kerja.",
+                "異物を見つけたらラインを止めてすぐ報告します。" to "Jika menemukan benda asing, hentikan lini dan segera lapor."
+            )
+        ),
+        SswSector(
             id = "ssw_food",
             code = "SSW_FOOD",
             titleId = "Gaishoku (Restoran & F&B)",
-            titleJp = "外食業・飲食料品",
+            titleJp = "外食業・レストラン",
             descriptionId = "Pelajari hygiene HACCP, 3 prinsip keracunan makanan, manajemen suhu & alergen, teknik dapur, serta pelayanan pelanggan (Sekkyaku Keigo).",
             examInfo = "Ujian Resmi: 45 Soal (15 Sanitasi + 15 Preparasi + 15 Pelayanan) • 80 Menit • Lulus ≥65%",
             vocabList = listOf(
@@ -234,7 +261,7 @@ object JftSswCurriculum {
             descriptionId = "Istilah 5S (Seiri-Seiton-Seisou-Seiketsu-Shitsuke), KYT, Lockout-Tagout, Hiyari-Hatto, Ho-Ren-So, alat ukur presisi, dan inspeksi QC.",
             examInfo = "Ujian Resmi: 45 Soal (23 Keselamatan K3 + 22 5S, QC & Komunikasi) • 60 Menit • Lulus ≥65%",
             vocabList = listOf(
-                v("ssw_t1", "報連相", "ほうれんそう", "hourensou", "Lapor (Hokoku), Hubungi (Renraku), Konsultasi (Soudan)", "SSW", "SSW", "異常があったらすぐ報連相を徹底します。", "Jika ada kejanggalan segera lakukan Ho-Ren-So."),
+                v("ssw_t1", "報連相", "ほうれんそう", "hourensou", "Lapor (Houkoku), Hubungi (Renraku), Konsultasi (Soudan)", "SSW", "SSW", "異常があったらすぐ報連相を徹底します。", "Jika ada kejanggalan segera lakukan Ho-Ren-So."),
                 v("ssw_t2", "不良品", "ふりょうひん", "furyouhin", "Produk cacat / NG", "SSW", "SSW", "不良品を見つけたら赤い箱に入れます。", "Jika menemukan produk cacat masukkan ke kotak merah."),
                 v("ssw_t3", "保護具", "ほごぐ", "hogogu", "APD (helm, kacamata, earplug, safety shoes)", "SSW", "SSW", "工場内では必ず保護具を着用します。", "Wajib mengenakan APD di dalam area pabrik."),
                 v("ssw_t4", "ヒヤリハット", "ひやりはっと", "hiyari hatto", "Insiden nyaris celaka (Near-miss)", "SSW", "SSW", "ヒヤリハットを共有して事故を防ぎます。", "Berbagi laporan nyaris celaka untuk mencegah kecelakaan."),

@@ -675,7 +675,7 @@ fun HomeScreen(
                 RoadmapStep("03", "JLPT N5–N1 (Kanji & Bunpou)", "${JlptCurriculum.kanjiList.size} Kanji & ${JlptCurriculum.grammarList.size} pola tata bahasa bertahap", "jlpt_n5_core" in completedLessons, 2),
                 RoadmapStep("04", "Percakapan Pelan (Kaiwa)", "${ConversationBank.scenarios.size} Dialog harian & kerja dengan audio pelan berjeda", "kaiwa_intro" in completedLessons, 3),
                 RoadmapStep("05", "JFT-Basic A2 (Irodori)", "${JftSswCurriculum.jftModules.size} Modul Moji-Goi, Kaiwa, Choukai & Dokkai", "jft_mod_1" in completedLessons, 4),
-                RoadmapStep("06", "SSW Tokutei Ginou", "Kaigo, Restoran, Pertanian, Pabrik & Perhotelan", "ssw_kaigo" in completedLessons, 5),
+                RoadmapStep("06", "SSW Tokutei Ginou", "Kaigo, Pengolahan Makanan, Restoran, Pertanian, Pabrik & Perhotelan", "ssw_kaigo" in completedLessons, 5),
                 RoadmapStep("07", "Persiapan Mensetsu SSW", "6 Bidang (termasuk Pengolahan Makanan) • Script personal lengkap", false, 6)
             )
 

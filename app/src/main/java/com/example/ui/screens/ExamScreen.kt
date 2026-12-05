@@ -606,16 +606,20 @@ private fun ExamRunnerContent(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            itemsIndexed(blueprint.questions) { idx, _ ->
+            itemsIndexed(blueprint.questions) { idx, qItem ->
                 val isCurrent = idx == currentIndex
-                val isAnswered = selectedAnswers.containsKey(idx)
+                val pickedIdx = selectedAnswers[idx]
+                val isAnswered = pickedIdx != null
+                val pillColor = when {
+                    isCurrent -> MaterialTheme.colorScheme.primary
+                    isAnswered && instantCheckMode && pickedIdx == qItem.correctIndex -> MatchaGreen
+                    isAnswered && instantCheckMode && pickedIdx != qItem.correctIndex -> ToriiVermilion
+                    isAnswered -> MatchaGreen
+                    else -> MaterialTheme.colorScheme.surface
+                }
                 Surface(
                     shape = CircleShape,
-                    color = when {
-                        isCurrent -> MaterialTheme.colorScheme.primary
-                        isAnswered -> MatchaGreen
-                        else -> MaterialTheme.colorScheme.surface
-                    },
+                    color = pillColor,
                     contentColor = if (isCurrent || isAnswered) Color.White else MaterialTheme.colorScheme.onSurface,
                     border = BorderStroke(1.1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier
@@ -769,8 +773,9 @@ private fun ExamRunnerContent(
 
             itemsIndexed(question.options) { optIdx, optionText ->
                 val pickedForQuestion = selectedAnswers[currentIndex]
+                val isQuestionLocked = pickedForQuestion != null
                 val isSelected = pickedForQuestion == optIdx
-                val showFeedbackColors = instantCheckMode && pickedForQuestion != null
+                val showFeedbackColors = instantCheckMode && isQuestionLocked
                 val isCorrectOpt = optIdx == question.correctIndex
                 val isWrongPicked = showFeedbackColors && isSelected && !isCorrectOpt
                 val optionLetter = listOf("A", "B", "C", "D").getOrElse(optIdx) { "${optIdx + 1}" }
@@ -785,6 +790,7 @@ private fun ExamRunnerContent(
                     showFeedbackColors && isCorrectOpt -> MatchaGreen
                     isWrongPicked -> ToriiVermilion
                     isSelected -> MaterialTheme.colorScheme.outline
+                    isQuestionLocked -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                     else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
                 }
 
@@ -793,18 +799,22 @@ private fun ExamRunnerContent(
                     shadowOffset = if (isSelected) 3.dp else 2.dp,
                     containerColor = cardContainerColor,
                     borderColor = cardBorderColor,
-                    onClick = {
-                        selectedAnswers[currentIndex] = optIdx
-                        if (instantCheckMode) {
-                            feedbackTrigger += 1
-                            if (optIdx == question.correctIndex) {
-                                onPlayCorrect(1)
-                            } else {
-                                wrongShakeTrigger += 1
-                                onPlayWrong()
+                    onClick = if (!isQuestionLocked) {
+                        {
+                            if (!selectedAnswers.containsKey(currentIndex)) {
+                                selectedAnswers[currentIndex] = optIdx
+                                if (instantCheckMode) {
+                                    feedbackTrigger += 1
+                                    if (optIdx == question.correctIndex) {
+                                        onPlayCorrect(1)
+                                    } else {
+                                        wrongShakeTrigger += 1
+                                        onPlayWrong()
+                                    }
+                                }
                             }
                         }
-                    },
+                    } else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .offset { IntOffset(if (isWrongPicked) shakeOffsetPx.roundToInt() else 0, 0) }
@@ -848,21 +858,41 @@ private fun ExamRunnerContent(
                         Text(
                             text = optionText,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = if (isQuestionLocked && !isSelected && !(showFeedbackColors && isCorrectOpt)) {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
                         )
                     }
                 }
             }
 
-            if (instantCheckMode && selectedAnswers[currentIndex] != null) {
+            if (selectedAnswers[currentIndex] != null) {
                 item {
-                    val wasCorrect = selectedAnswers[currentIndex] == question.correctIndex
-                    AnswerFeedbackBanner(
-                        visible = true,
-                        isCorrect = wasCorrect,
-                        explanation = question.explanationId,
-                        triggerKey = feedbackTrigger
-                    )
+                    if (instantCheckMode) {
+                        val wasCorrect = selectedAnswers[currentIndex] == question.correctIndex
+                        AnswerFeedbackBanner(
+                            visible = true,
+                            isCorrect = wasCorrect,
+                            explanation = question.explanationId,
+                            triggerKey = feedbackTrigger
+                        )
+                    } else {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Jawaban sudah dikunci • Tekan Berikutnya untuk lanjut ke soal selanjutnya.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

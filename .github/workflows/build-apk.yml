@@ -45,6 +45,8 @@ jobs:
 
       - name: Prepare .env and verified debug keystore
         shell: bash
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ ! -f .env ]; then
             touch .env
@@ -54,14 +56,19 @@ jobs:
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
           fi
 
+          if [ ! -f debug.keystore ] && [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore || rm -f debug.keystore
+          fi
+
           if [ -f debug.keystore ]; then
             if ! keytool -list -keystore debug.keystore -alias androiddebugkey -storepass android >/dev/null 2>&1; then
-              echo "Decoded debug.keystore invalid, regenerating fresh debug keystore..."
+              echo "::warning::Decoded debug.keystore invalid, regenerating fresh debug keystore..."
               rm -f debug.keystore
             fi
           fi
 
           if [ ! -f debug.keystore ]; then
+            echo "::warning::debug.keystore.base64 tidak ditemukan! Membuat keystore baru (SHA-1 tidak cocok dengan Firebase Google Sign-In)."
             keytool -genkey -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey \
               -keypass android -keyalg RSA -keysize 2048 -validity 10000 \

@@ -58,9 +58,11 @@ import com.example.ui.components.SketchCard
 import com.example.ui.components.SketchDivider
 import com.example.ui.components.sketchDotGridBackground
 
+import com.google.firebase.auth.FirebaseUser
+
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: (FirebaseUser) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -179,17 +181,18 @@ fun AuthScreen(
                     onGoogleSignInClicked(
                         context = context,
                         credentialManager = credentialManager,
-                        onAuthSuccess = {
+                        onAuthSuccess = { user ->
                             isLoading = false
-                            onAuthSuccess()
+                            onAuthSuccess(user)
                         },
                         onAuthError = { msg ->
                             isLoading = false
                             errorMessage = msg
                         },
                         scope = scope,
-                        onAuthCancelled = {
+                        onAuthCancelled = { diagnosticMsg ->
                             isLoading = false
+                            errorMessage = diagnosticMsg
                         }
                     )
                 },

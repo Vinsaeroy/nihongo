@@ -151,34 +151,64 @@ private enum class OverlayScreen {
 @Composable
 fun AppContent() {
     val context = LocalContext.current
-    val firebaseAuth = remember(context) {
-        if (ensureFirebaseInitialized(context)) {
-            runCatching { Firebase.auth }.getOrNull()
-        } else {
-            null
-        }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var firebaseAuth by remember(context) {
+        mutableStateOf(
+            if (ensureFirebaseInitialized(context)) {
+                runCatching { Firebase.auth }.getOrNull()
+            } else {
+                null
+            }
+        )
     }
 
-    if (firebaseAuth == null) {
-        AuthScreen(onAuthSuccess = {})
-        return
-    }
-
-    var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth.currentUser) }
+    var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth?.currentUser) }
 
     DisposableEffect(firebaseAuth) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+        val authInstance = firebaseAuth
+        if (authInstance == null) {
+            onDispose {}
+        } else {
+            currentUser = authInstance.currentUser
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+            }
+            authInstance.addAuthStateListener(listener)
+            onDispose {
+                authInstance.removeAuthStateListener(listener)
+            }
         }
-        firebaseAuth.addAuthStateListener(listener)
+    }
+
+    DisposableEffect(lifecycleOwner, firebaseAuth) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val activeAuth = firebaseAuth ?: if (ensureFirebaseInitialized(context)) {
+                    runCatching { Firebase.auth }.getOrNull().also { firebaseAuth = it }
+                } else {
+                    null
+                }
+                if (activeAuth != null) {
+                    currentUser = activeAuth.currentUser
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            firebaseAuth.removeAuthStateListener(listener)
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = firebaseAuth.currentUser })
+        AuthScreen(
+            onAuthSuccess = { signedInUser ->
+                if (firebaseAuth == null) {
+                    firebaseAuth = runCatching { Firebase.auth }.getOrNull()
+                }
+                currentUser = signedInUser
+            }
+        )
     } else {
         key(user.uid) {
             AuthenticatedDojoShell(

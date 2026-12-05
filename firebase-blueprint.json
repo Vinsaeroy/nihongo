@@ -1,0 +1,270 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Learner profile, XP, streak, completed lessons, and target Japanese exam track.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the learner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the dashboard."
+        },
+        "targetTrack": {
+          "type": "string",
+          "enum": ["JFT_BASIC", "SSW", "JLPT_N5", "JLPT_N4", "JLPT_N3", "JLPT_N2", "JLPT_N1"],
+          "description": "Learner's primary study target."
+        },
+        "totalXp": {
+          "type": "integer",
+          "description": "Total experience points earned from lessons, exams, and quiz games."
+        },
+        "streakDays": {
+          "type": "integer",
+          "description": "Current consecutive study days streak."
+        },
+        "completedLessonIds": {
+          "type": "array",
+          "description": "Bounded list of completed curriculum lesson identifiers."
+        },
+        "bestQuizScore": {
+          "type": "integer",
+          "description": "Highest single-session quiz game score."
+        },
+        "lastStudyDate": {
+          "type": "string",
+          "description": "ISO date (YYYY-MM-DD) of last recorded study activity."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "targetTrack",
+        "totalXp",
+        "streakDays",
+        "completedLessonIds",
+        "bestQuizScore",
+        "lastStudyDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExamAttempt": {
+      "title": "ExamAttempt",
+      "description": "Completed mock exam attempt record for JFT-Basic, SSW, or JLPT N5-N1.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the learner."
+        },
+        "examType": {
+          "type": "string",
+          "enum": [
+            "JFT_BASIC",
+            "SSW_KAIGO",
+            "SSW_FOOD",
+            "SSW_AGRI",
+            "SSW_TECH",
+            "JLPT_N5",
+            "JLPT_N4",
+            "JLPT_N3",
+            "JLPT_N2",
+            "JLPT_N1"
+          ],
+          "description": "Identifier for the simulated exam type."
+        },
+        "examTitle": {
+          "type": "string",
+          "description": "Human-readable title of the exam simulation."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Scaled score earned in the simulation."
+        },
+        "maxScore": {
+          "type": "integer",
+          "description": "Maximum possible scaled score (e.g., 250 for JFT-Basic, 180 for JLPT, 100 for SSW)."
+        },
+        "correctCount": {
+          "type": "integer",
+          "description": "Number of correctly answered questions."
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "description": "Total number of questions in the exam."
+        },
+        "passed": {
+          "type": "boolean",
+          "description": "Whether the learner met the passing threshold."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Time spent completing the exam in seconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when the exam was submitted."
+        }
+      },
+      "required": [
+        "userId",
+        "examType",
+        "examTitle",
+        "score",
+        "maxScore",
+        "correctCount",
+        "totalQuestions",
+        "passed",
+        "durationSeconds",
+        "createdAt"
+      ]
+    },
+    "StudyCard": {
+      "title": "StudyCard",
+      "description": "Personal saved flashcard or bookmarked vocabulary/grammar card for spaced repetition.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the learner."
+        },
+        "japanese": {
+          "type": "string",
+          "description": "Japanese word, kanji, or grammar pattern."
+        },
+        "reading": {
+          "type": "string",
+          "description": "Furigana / hiragana reading and romaji."
+        },
+        "meaning": {
+          "type": "string",
+          "description": "Indonesian meaning and usage explanation."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["KANA", "KANJI", "KOTOBA", "BUNPOU", "JFT", "SSW", "CUSTOM"],
+          "description": "Category tag of the study card."
+        },
+        "level": {
+          "type": "string",
+          "enum": ["BASIC", "N5", "N4", "N3", "N2", "N1", "JFT_A2", "SSW"],
+          "description": "Difficulty or exam level tag."
+        },
+        "note": {
+          "type": "string",
+          "description": "Personal study mnemonic or example note."
+        },
+        "mastered": {
+          "type": "boolean",
+          "description": "Whether the learner marked this card as mastered."
+        },
+        "reviewCount": {
+          "type": "integer",
+          "description": "Number of times this flashcard has been reviewed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when last reviewed or edited."
+        }
+      },
+      "required": [
+        "userId",
+        "japanese",
+        "reading",
+        "meaning",
+        "category",
+        "level",
+        "note",
+        "mastered",
+        "reviewCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameScore": {
+      "title": "GameScore",
+      "description": "Quiz game session result for Kana Sprint, Kanji Match, Particle Builder, Choukai Ear, or Vocab Blitz.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the learner."
+        },
+        "gameMode": {
+          "type": "string",
+          "enum": ["KANA_SPRINT", "KANJI_MATCH", "PARTICLE_BUILDER", "CHOUKAI_EAR", "VOCAB_BLITZ"],
+          "description": "Identifier of the quiz game mode."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Total points scored in the game session."
+        },
+        "accuracyPercent": {
+          "type": "integer",
+          "description": "Percentage of correct answers (0 to 100)."
+        },
+        "maxCombo": {
+          "type": "integer",
+          "description": "Highest consecutive correct streak achieved."
+        },
+        "xpEarned": {
+          "type": "integer",
+          "description": "Experience points awarded for the session."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when game ended."
+        }
+      },
+      "required": [
+        "userId",
+        "gameMode",
+        "score",
+        "accuracyPercent",
+        "maxCombo",
+        "xpEarned",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private learner profile document storing XP, streak, completed lessons, and target exam track."
+    },
+    "/users/{userId}/exam_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttempt" },
+      "description": "Learner's completed mock exam attempts (JFT-Basic, SSW, JLPT N5-N1)."
+    },
+    "/users/{userId}/study_cards/{cardId}": {
+      "schema": { "$ref": "#/entities/StudyCard" },
+      "description": "Learner's personal flashcards and bookmarked vocabulary/kanji/grammar notes."
+    },
+    "/users/{userId}/game_scores/{scoreId}": {
+      "schema": { "$ref": "#/entities/GameScore" },
+      "description": "Learner's interactive Japanese quiz game session scores."
+    }
+  }
+}

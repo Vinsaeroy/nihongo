@@ -1,0 +1,217 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidTargetTrack(track) {
+      return track in ['JFT_BASIC', 'SSW', 'JLPT_N5', 'JLPT_N4', 'JLPT_N3', 'JLPT_N2', 'JLPT_N1'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.targetTrack is string && isValidTargetTrack(data.targetTrack) &&
+             data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 10000000 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000 &&
+             data.completedLessonIds is list && data.completedLessonIds.size() <= 500 &&
+             (data.completedLessonIds.size() == 0 || data.completedLessonIds[0] is string) &&
+             data.bestQuizScore is int && data.bestQuizScore >= 0 && data.bestQuizScore <= 1000000 &&
+             data.lastStudyDate is string && data.lastStudyDate.size() <= 20 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidExamType(examType) {
+      return examType in [
+        'JFT_BASIC', 'SSW_KAIGO', 'SSW_FOOD', 'SSW_AGRI', 'SSW_TECH',
+        'JLPT_N5', 'JLPT_N4', 'JLPT_N3', 'JLPT_N2', 'JLPT_N1'
+      ];
+    }
+
+    function isValidExamAttempt(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.examType is string && isValidExamType(data.examType) &&
+             data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 120 &&
+             data.score is int && data.score >= 0 && data.score <= 250 &&
+             data.maxScore is int && data.maxScore >= 1 && data.maxScore <= 250 &&
+             data.score <= data.maxScore &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 200 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+             data.correctCount <= data.totalQuestions &&
+             data.passed is bool &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 14400 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCardCategory(category) {
+      return category in ['KANA', 'KANJI', 'KOTOBA', 'BUNPOU', 'JFT', 'SSW', 'CUSTOM'];
+    }
+
+    function isValidCardLevel(level) {
+      return level in ['BASIC', 'N5', 'N4', 'N3', 'N2', 'N1', 'JFT_A2', 'SSW'];
+    }
+
+    function isValidStudyCard(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.japanese is string && data.japanese.size() >= 1 && data.japanese.size() <= 120 &&
+             data.reading is string && data.reading.size() <= 120 &&
+             data.meaning is string && data.meaning.size() >= 1 && data.meaning.size() <= 200 &&
+             data.category is string && isValidCardCategory(data.category) &&
+             data.level is string && isValidCardLevel(data.level) &&
+             data.note is string && data.note.size() <= 400 &&
+             data.mastered is bool &&
+             data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 100000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGameMode(mode) {
+      return mode in ['KANA_SPRINT', 'KANJI_MATCH', 'PARTICLE_BUILDER', 'CHOUKAI_EAR', 'VOCAB_BLITZ'];
+    }
+
+    function isValidGameScore(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.gameMode is string && isValidGameMode(data.gameMode) &&
+             data.score is int && data.score >= 0 && data.score <= 100000 &&
+             data.accuracyPercent is int && data.accuracyPercent >= 0 && data.accuracyPercent <= 100 &&
+             data.maxCombo is int && data.maxCombo >= 0 && data.maxCombo <= 500 &&
+             data.xpEarned is int && data.xpEarned >= 0 && data.xpEarned <= 50000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'targetTrack', 'totalXp',
+                         'streakDays', 'completedLessonIds', 'bestQuizScore',
+                         'lastStudyDate', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'targetTrack', 'totalXp',
+                         'streakDays', 'completedLessonIds', 'bestQuizScore',
+                         'lastStudyDate', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action: Update learning progress / XP / streak / track / name
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'targetTrack', 'totalXp', 'streakDays',
+                           'completedLessonIds', 'bestQuizScore', 'lastStudyDate', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Subcollection: Mock Exam Attempts (immutable history once submitted; owner can create, read, delete)
+      match /exam_attempts/{attemptId} {
+        allow get: if isOwner(userId) && isValidId(attemptId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(attemptId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'examType', 'examTitle', 'score', 'maxScore',
+                           'correctCount', 'totalQuestions', 'passed', 'durationSeconds', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'examType', 'examTitle', 'score', 'maxScore',
+                           'correctCount', 'totalQuestions', 'passed', 'durationSeconds', 'createdAt'
+                         ]) &&
+                         isValidExamAttempt(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(attemptId);
+      }
+
+      // Subcollection: Personal Study Flashcards & Bookmarks
+      match /study_cards/{cardId} {
+        allow get: if isOwner(userId) && isValidId(cardId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(cardId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'japanese', 'reading', 'meaning', 'category',
+                           'level', 'note', 'mastered', 'reviewCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'japanese', 'reading', 'meaning', 'category',
+                           'level', 'note', 'mastered', 'reviewCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidStudyCard(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(cardId) &&
+                         isValidStudyCard(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Action: Review or edit study card
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'japanese', 'reading', 'meaning', 'category',
+                             'level', 'note', 'mastered', 'reviewCount', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(cardId);
+      }
+
+      // Subcollection: Quiz Game Scores (immutable logs; owner can create, read, delete)
+      match /game_scores/{scoreId} {
+        allow get: if isOwner(userId) && isValidId(scoreId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(scoreId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'gameMode', 'score', 'accuracyPercent',
+                           'maxCombo', 'xpEarned', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'gameMode', 'score', 'accuracyPercent',
+                           'maxCombo', 'xpEarned', 'createdAt'
+                         ]) &&
+                         isValidGameScore(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(scoreId);
+      }
+    }
+  }
+}

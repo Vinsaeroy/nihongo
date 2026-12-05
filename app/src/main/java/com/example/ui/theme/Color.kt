@@ -2,38 +2,42 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Brand Editorial Palette — Washi Paper, Deep Sumi Indigo, Torii Vermilion, Matcha, Kintsugi Gold
-val SumiIndigo = Color(0xFF182334)
-val SumiIndigoLight = Color(0xFF2B3D57)
-val SumiIndigoContainer = Color(0xFFD9E2F1)
-val OnSumiIndigoContainer = Color(0xFF0E1826)
+// Graphite Sketchbook Palette — Layered Ash & Slate Greys with Tactile Pencil Ink
+val SumiIndigo = Color(0xFF23262B)           // 6B Graphite Ink (primary ink & buttons)
+val SumiIndigoLight = Color(0xFF454A54)      // 2B Pencil Lead
+val SumiIndigoContainer = Color(0xFFD6D9DE)  // Shaded Graphite Wash
+val OnSumiIndigoContainer = Color(0xFF1A1D21)
 
-val ToriiVermilion = Color(0xFFC83E37)
-val ToriiVermilionLight = Color(0xFFE56860)
-val ToriiContainer = Color(0xFFFFDAD6)
-val OnToriiContainer = Color(0xFF410002)
+// Restrained Monochrome-Harmonized Accents (keeps grey sketch aesthetic cohesive)
+val ToriiVermilion = Color(0xFF6B5353)       // Muted Red-Chalk Graphite (subtle warm-grey emphasis)
+val ToriiVermilionLight = Color(0xFFA88B8B)
+val ToriiContainer = Color(0xFFE5DFDF)
+val OnToriiContainer = Color(0xFF382828)
 
-val MatchaGreen = Color(0xFF2E6F56)
-val MatchaGreenLight = Color(0xFF56A182)
-val MatchaContainer = Color(0xFFD2F0E2)
-val OnMatchaContainer = Color(0xFF072B1E)
+val MatchaGreen = Color(0xFF496259)          // Muted Sage-Graphite (correct / completed feedback)
+val MatchaGreenLight = Color(0xFF83A195)
+val MatchaContainer = Color(0xFFDBE4E0)
+val OnMatchaContainer = Color(0xFF1F302A)
 
-val KintsugiGold = Color(0xFFD4921D)
-val KintsugiGoldLight = Color(0xFFF0BA55)
-val KintsugiContainer = Color(0xFFFFEFC7)
-val OnKintsugiContainer = Color(0xFF3A2400)
+val KintsugiGold = Color(0xFF68635A)         // Warm Pewter Lead (XP / combo)
+val KintsugiGoldLight = Color(0xFFA9A295)
+val KintsugiContainer = Color(0xFFE4E2DC)
+val OnKintsugiContainer = Color(0xFF2E2B26)
 
-val WashiCream = Color(0xFFFAF6F0)
-val WashiSurface = Color(0xFFFFFFFF)
-val WashiSurfaceVariant = Color(0xFFF1EAE0)
-val WashiOutline = Color(0xFFD7CCBC)
-val InkCharcoal = Color(0xFF1C1B18)
-val InkMuted = Color(0xFF5A554C)
+// Light Sketchbook Paper & Layered Grey Surfaces
+val WashiCream = Color(0xFFE6E7EA)           // Sketchbook Ash-Grey Canvas
+val WashiSurface = Color(0xFFF4F5F6)         // Crisp Light-Grey Sketch Sheet Card
+val WashiSurfaceVariant = Color(0xFFDADCE0)  // Pencil Shading Wash
+val WashiOutline = Color(0xFF2E3239)         // Crisp Ink Sketch Border
+val WashiOutlineSoft = Color(0xFFBFC4CC)     // Light Pencil Guide Line
+val InkCharcoal = Color(0xFF1F2227)          // Deep Graphite Text
+val InkMuted = Color(0xFF5D636E)             // HB Pencil Secondary Text
 
-// Dark Theme Palette — Midnight Indigo Lantern
-val NightIndigoBg = Color(0xFF0F1622)
-val NightIndigoSurface = Color(0xFF172233)
-val NightIndigoSurfaceVariant = Color(0xFF213047)
-val NightOutline = Color(0xFF394B66)
-val IvoryText = Color(0xFFF5EFE6)
-val IvoryMuted = Color(0xFFB7C0CF)
+// Dark Charcoal Sketchpad Palette
+val NightIndigoBg = Color(0xFF17191C)        // Charcoal Board
+val NightIndigoSurface = Color(0xFF22252A)   // Elevated Slate Card
+val NightIndigoSurfaceVariant = Color(0xFF2D3138)
+val NightOutline = Color(0xFF7B818C)         // Silver Chalk Border
+val NightOutlineSoft = Color(0xFF393E47)
+val IvoryText = Color(0xFFECEEF1)            // Chalk White Text
+val IvoryMuted = Color(0xFFA3A8B2)           // Soft Silver Text

@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,22 +20,24 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -65,15 +65,14 @@ import com.example.data.model.KanaChar
 import com.example.data.model.KanjiEntry
 import com.example.data.model.StudyCard
 import com.example.data.model.VocabEntry
-import com.example.ui.components.AudioSpeakButtons
-import com.example.ui.components.BookmarkFlashcardButton
+import com.example.ui.components.EmptyDojoCard
 import com.example.ui.components.LevelBadge
-import com.example.ui.theme.KintsugiGold
+import com.example.ui.components.SketchCard
+import com.example.ui.components.SketchDivider
+import com.example.ui.components.StudyActionBar
 import com.example.ui.theme.MatchaGreen
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.ToriiVermilion
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LearnScreen(
     selectedTabIndex: Int,
@@ -92,8 +91,9 @@ fun LearnScreen(
         ScrollableTabRow(
             selectedTabIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex),
             edgePadding = 16.dp,
-            containerColor = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.primary
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            divider = { SketchDivider() }
         ) {
             tabs.forEachIndexed { index, title ->
                 Tab(
@@ -111,12 +111,16 @@ fun LearnScreen(
             }
         }
 
-        // Quick Search Bar for JLPT / JFT / SSW
         if (selectedTabIndex > 0) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Cari kanji, kosakata, bunpou, atau arti...") },
+                placeholder = {
+                    Text(
+                        "Cari kanji, kosakata, bunpou, atau arti...",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Cari materi") },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -126,7 +130,13 @@ fun LearnScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedBorderColor = MaterialTheme.colorScheme.outline,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -142,6 +152,7 @@ fun LearnScreen(
             )
             1 -> JlptSection(
                 query = searchQuery,
+                onClearSearch = { searchQuery = "" },
                 completedLessonIds = completedLessonIds,
                 savedJapaneseSet = savedJapaneseSet,
                 onToggleLessonCompleted = onToggleLessonCompleted,
@@ -150,6 +161,7 @@ fun LearnScreen(
             )
             2 -> JftBasicSection(
                 query = searchQuery,
+                onClearSearch = { searchQuery = "" },
                 completedLessonIds = completedLessonIds,
                 savedJapaneseSet = savedJapaneseSet,
                 onToggleLessonCompleted = onToggleLessonCompleted,
@@ -158,6 +170,7 @@ fun LearnScreen(
             )
             else -> SswSection(
                 query = searchQuery,
+                onClearSearch = { searchQuery = "" },
                 completedLessonIds = completedLessonIds,
                 savedJapaneseSet = savedJapaneseSet,
                 onToggleLessonCompleted = onToggleLessonCompleted,
@@ -168,7 +181,6 @@ fun LearnScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun KanaMasterSection(
     completedLessonIds: List<String>,
@@ -176,7 +188,7 @@ private fun KanaMasterSection(
     onSpeakJapanese: (String, Boolean) -> Unit
 ) {
     var showKatakana by remember { mutableStateOf(false) }
-    var kanaGroup by remember { mutableIntStateOf(0) } // 0=Seion, 1=Dakuten, 2=Yoon
+    var kanaGroup by remember { mutableIntStateOf(0) }
     var selectedKana by remember { mutableStateOf<KanaChar>(KanaCurriculum.seionList.first()) }
 
     val activeList = when (kanaGroup) {
@@ -184,6 +196,7 @@ private fun KanaMasterSection(
         1 -> KanaCurriculum.dakutenList
         else -> KanaCurriculum.yoonList
     }
+    val kanaRows = remember(activeList) { activeList.chunked(5) }
     val lessonId = when (kanaGroup) {
         0 -> "kana_seion"
         1 -> "kana_dakuten"
@@ -193,127 +206,170 @@ private fun KanaMasterSection(
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // Script & Group Switchers
         item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !showKatakana,
+                        onClick = { showKatakana = false },
+                        label = { Text("ひらがな Hiragana") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = !showKatakana,
+                            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("kana_mode_hiragana")
+                    )
+                    FilterChip(
+                        selected = showKatakana,
+                        onClick = { showKatakana = true },
+                        label = { Text("カタカナ Katakana") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = showKatakana,
+                            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("kana_mode_katakana")
+                    )
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("Dasar (46)", "Dakuten (23)", "Yoon (14)").indices.toList()) { idx ->
+                        val label = listOf("Dasar (46)", "Dakuten (23)", "Yoon (14)")[idx]
+                        FilterChip(
+                            selected = kanaGroup == idx,
+                            onClick = {
+                                kanaGroup = idx
+                                selectedKana = when (idx) {
+                                    0 -> KanaCurriculum.seionList.first()
+                                    1 -> KanaCurriculum.dakutenList.first()
+                                    else -> KanaCurriculum.yoonList.first()
+                                }
+                            },
+                            label = { Text(label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = kanaGroup == idx,
+                                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        // Selected Kana Sketch Detail Card
+        item {
+            SketchCard(
+                cornerRadius = 14.dp,
+                shadowOffset = 3.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .size(68.dp)
+                            .clickable { onSpeakJapanese(selectedKana.hiragana, false) }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (showKatakana) selectedKana.katakana else selectedKana.hiragana,
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = selectedKana.romaji.uppercase(),
+                                style = MaterialTheme.typography.titleLarge.copy(fontFamily = MonoFontFamily),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            LevelBadge(text = "${selectedKana.hiragana} / ${selectedKana.katakana}")
+                        }
+                        Text(
+                            text = selectedKana.mnemonic,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    IconButton(
+                        onClick = { onSpeakJapanese(selectedKana.hiragana, false) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .testTag("kana_detail_speak_normal")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "Putar suara Kana",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Responsive 5-Column Sketched Gojuon Grid
+        items(kanaRows) { rowChars ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(
-                    selected = !showKatakana,
-                    onClick = { showKatakana = false },
-                    label = { Text("ひらがな Hiragana") },
-                    modifier = Modifier.testTag("kana_mode_hiragana")
-                )
-                FilterChip(
-                    selected = showKatakana,
-                    onClick = { showKatakana = true },
-                    label = { Text("カタカナ Katakana") },
-                    modifier = Modifier.testTag("kana_mode_katakana")
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Dasar (46)", "Dakuten (23)", "Yoon (14)").forEachIndexed { idx, label ->
-                    FilterChip(
-                        selected = kanaGroup == idx,
-                        onClick = { kanaGroup = idx },
-                        label = { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer
-                        )
-                    )
-                }
-            }
-        }
-
-        // Selected Kana Detail Banner with Audio & Mnemonic
-        item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .clickable { onSpeakJapanese(selectedKana.hiragana, false) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (showKatakana) selectedKana.katakana else selectedKana.hiragana,
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = selectedKana.romaji.uppercase(),
-                                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MonoFontFamily),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            LevelBadge(
-                                text = "${selectedKana.hiragana} / ${selectedKana.katakana}",
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                contentColor = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Tips hafal: ${selectedKana.mnemonic}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                    AudioSpeakButtons(
-                        japaneseText = selectedKana.hiragana,
-                        onSpeak = onSpeakJapanese,
-                        showSlowButton = false,
-                        tagPrefix = "kana_detail"
-                    )
-                }
-            }
-        }
-
-        // Interactive Kana Grid (5 columns via FlowRow)
-        item {
-            Text(
-                text = "Ketuk huruf untuk mendengar pelafalan Jepang asli:",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                activeList.forEach { kana ->
+                rowChars.forEach { kana ->
                     val isSelected = kana.id == selectedKana.id
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                         contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                         border = BorderStroke(
-                            width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) ToriiVermilion else MaterialTheme.colorScheme.outlineVariant
+                            width = if (isSelected) 1.6.dp else 1.1.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
                         ),
                         modifier = Modifier
-                            .width(62.dp)
-                            .height(68.dp)
+                            .weight(1f)
+                            .height(64.dp)
                             .clickable {
                                 selectedKana = kana
                                 onSpeakJapanese(kana.hiragana, false)
@@ -327,26 +383,29 @@ private fun KanaMasterSection(
                         ) {
                             Text(
                                 text = if (showKatakana) kana.katakana else kana.hiragana,
-                                fontSize = 24.sp,
+                                fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
                             Text(
                                 text = kana.romaji,
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                                color = if (isSelected) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
+                repeat(5 - rowChars.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
 
-        // Mark Kana Group Complete Button
         item {
+            Spacer(modifier = Modifier.height(4.dp))
             LessonCompleteButton(
                 completed = isCompleted,
-                label = if (isCompleted) "Modul Kana Ini Sudah Selesai" else "Tandai Modul Kana Selesai (+30 XP)",
+                label = if (isCompleted) "Modul Kana Selesai" else "Tandai Modul Selesai (+30 XP)",
                 onClick = { onToggleLessonCompleted(lessonId) },
                 testTagName = "complete_$lessonId"
             )
@@ -357,6 +416,7 @@ private fun KanaMasterSection(
 @Composable
 private fun JlptSection(
     query: String,
+    onClearSearch: () -> Unit,
     completedLessonIds: List<String>,
     savedJapaneseSet: Set<String>,
     onToggleLessonCompleted: (String) -> Unit,
@@ -364,7 +424,7 @@ private fun JlptSection(
     onBookmarkItem: (String, String, String, String, String, String) -> Unit
 ) {
     var selectedLevel by remember { mutableStateOf("N5") }
-    var subCategory by remember { mutableIntStateOf(0) } // 0=Kanji, 1=Kotoba, 2=Bunpou
+    var subCategory by remember { mutableIntStateOf(0) }
     val q = query.trim().lowercase()
 
     val kanjiItems = remember(selectedLevel, q) {
@@ -395,6 +455,9 @@ private fun JlptSection(
     }
 
     val lessonId = "jlpt_${selectedLevel.lowercase()}_core"
+    val activeEmpty = (subCategory == 0 && kanjiItems.isEmpty()) ||
+        (subCategory == 1 && vocabItems.isEmpty()) ||
+        (subCategory == 2 && grammarItems.isEmpty())
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -402,86 +465,120 @@ private fun JlptSection(
         modifier = Modifier.fillMaxSize()
     ) {
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(JlptCurriculum.levels) { lvl ->
-                    FilterChip(
-                        selected = selectedLevel == lvl,
-                        onClick = { selectedLevel = lvl },
-                        label = { Text("JLPT $lvl") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier.testTag("jlpt_level_$lvl")
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Kanji (${kanjiItems.size})", "Kotoba (${vocabItems.size})", "Bunpou (${grammarItems.size})").forEachIndexed { idx, label ->
-                    FilterChip(
-                        selected = subCategory == idx,
-                        onClick = { subCategory = idx },
-                        label = { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(JlptCurriculum.levels) { lvl ->
+                        FilterChip(
+                            selected = selectedLevel == lvl,
+                            onClick = { selectedLevel = lvl },
+                            label = { Text("JLPT $lvl") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selectedLevel == lvl,
+                                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                            ),
+                            modifier = Modifier.testTag("jlpt_level_$lvl")
                         )
-                    )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("Kanji (${kanjiItems.size})", "Kotoba (${vocabItems.size})", "Bunpou (${grammarItems.size})").forEachIndexed { idx, label ->
+                        FilterChip(
+                            selected = subCategory == idx,
+                            onClick = { subCategory = idx },
+                            label = { Text(label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = subCategory == idx,
+                                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
 
-        when (subCategory) {
-            0 -> items(kanjiItems, key = { it.id }) { kanji ->
-                KanjiCard(
-                    kanji = kanji,
-                    isSaved = kanji.character in savedJapaneseSet,
-                    onSpeak = onSpeakJapanese,
-                    onBookmark = {
-                        onBookmarkItem(
-                            kanji.character,
-                            "On: ${kanji.onyomi} | Kun: ${kanji.kunyomi}",
-                            kanji.meaningId,
-                            "KANJI",
-                            kanji.level,
-                            "Contoh: ${kanji.exampleJp} (${kanji.exampleReading}) = ${kanji.exampleMeaning}"
-                        )
+        if (activeEmpty) {
+            item {
+                EmptyDojoCard(
+                    icon = Icons.Outlined.SearchOff,
+                    title = "Tidak ditemukan di JLPT $selectedLevel",
+                    body = "Coba kata kunci lain atau pindah ke level JLPT lainnya.",
+                    action = {
+                        OutlinedButton(
+                            onClick = onClearSearch,
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline)
+                        ) { Text("Hapus Pencarian") }
                     }
                 )
             }
-            1 -> items(vocabItems, key = { it.id }) { vocab ->
-                VocabCard(
-                    vocab = vocab,
-                    isSaved = vocab.japanese in savedJapaneseSet,
-                    onSpeak = onSpeakJapanese,
-                    onBookmark = {
-                        onBookmarkItem(
-                            vocab.japanese,
-                            "${vocab.reading} (${vocab.romaji})",
-                            vocab.meaningId,
-                            "KOTOBA",
-                            vocab.level,
-                            vocab.exampleSentenceJp
-                        )
-                    }
-                )
-            }
-            else -> items(grammarItems, key = { it.id }) { grammar ->
-                GrammarCard(
-                    grammar = grammar,
-                    isSaved = grammar.pattern in savedJapaneseSet,
-                    onSpeak = onSpeakJapanese,
-                    onBookmark = {
-                        onBookmarkItem(
-                            grammar.pattern,
-                            grammar.reading,
-                            grammar.meaningId,
-                            "BUNPOU",
-                            grammar.level,
-                            "Rumus: ${grammar.formula}\n${grammar.exampleJp}"
-                        )
-                    }
-                )
+        } else {
+            when (subCategory) {
+                0 -> items(kanjiItems, key = { it.id }) { kanji ->
+                    KanjiCard(
+                        kanji = kanji,
+                        isSaved = kanji.character in savedJapaneseSet,
+                        onSpeak = onSpeakJapanese,
+                        onBookmark = {
+                            onBookmarkItem(
+                                kanji.character,
+                                "On: ${kanji.onyomi} | Kun: ${kanji.kunyomi}",
+                                kanji.meaningId,
+                                "KANJI",
+                                kanji.level,
+                                "Contoh: ${kanji.exampleJp} (${kanji.exampleReading}) = ${kanji.exampleMeaning}"
+                            )
+                        }
+                    )
+                }
+                1 -> items(vocabItems, key = { it.id }) { vocab ->
+                    VocabCard(
+                        vocab = vocab,
+                        isSaved = vocab.japanese in savedJapaneseSet,
+                        onSpeak = onSpeakJapanese,
+                        onBookmark = {
+                            onBookmarkItem(
+                                vocab.japanese,
+                                "${vocab.reading} (${vocab.romaji})",
+                                vocab.meaningId,
+                                "KOTOBA",
+                                vocab.level,
+                                vocab.exampleSentenceJp
+                            )
+                        }
+                    )
+                }
+                else -> items(grammarItems, key = { it.id }) { grammar ->
+                    GrammarCard(
+                        grammar = grammar,
+                        isSaved = grammar.pattern in savedJapaneseSet,
+                        onSpeak = onSpeakJapanese,
+                        onBookmark = {
+                            onBookmarkItem(
+                                grammar.pattern,
+                                grammar.reading,
+                                grammar.meaningId,
+                                "BUNPOU",
+                                grammar.level,
+                                "Rumus: ${grammar.formula}\n${grammar.exampleJp}"
+                            )
+                        }
+                    )
+                }
             }
         }
 
@@ -499,6 +596,7 @@ private fun JlptSection(
 @Composable
 private fun JftBasicSection(
     query: String,
+    onClearSearch: () -> Unit,
     completedLessonIds: List<String>,
     savedJapaneseSet: Set<String>,
     onToggleLessonCompleted: (String) -> Unit,
@@ -521,102 +619,119 @@ private fun JftBasicSection(
         modifier = Modifier.fillMaxSize()
     ) {
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+            SketchCard(
+                cornerRadius = 14.dp,
+                shadowOffset = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "Standar JFT-Basic A2 (Japan Foundation)",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LevelBadge(text = "JFT-BASIC A2 • IRODORI")
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Syarat bahasa resmi Visa SSW / Tokutei Ginou. Target skor minimal 200 dari 250 poin dalam 4 sesi CBT berbasis materi Irodori.",
+                        text = "Syarat Bahasa Visa Tokutei Ginou",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Target lulus >= 200/250 poin dalam 4 bagian CBT (Moji-Goi, Kaiwa, Choukai, Dokkai).",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
 
-        items(modules, key = { it.id }) { mod ->
-            val done = mod.id in completedLessonIds
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, if (done) MatchaGreen else MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LevelBadge(text = mod.sectionTag)
-                        IconButton(
-                            onClick = { onToggleLessonCompleted(mod.id) },
-                            modifier = Modifier.testTag("toggle_${mod.id}")
-                        ) {
-                            Icon(
-                                imageVector = if (done) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                                contentDescription = if (done) "Modul selesai" else "Tandai modul selesai",
-                                tint = if (done) MatchaGreen else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+        if (modules.isEmpty()) {
+            item {
+                EmptyDojoCard(
+                    icon = Icons.Outlined.SearchOff,
+                    title = "Materi JFT tidak ditemukan",
+                    body = "Coba hapus pencarian untuk melihat 4 modul lengkap JFT-Basic.",
+                    action = {
+                        OutlinedButton(
+                            onClick = onClearSearch,
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline)
+                        ) { Text("Reset Pencarian") }
                     }
-                    Text(text = mod.title, style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        text = mod.topicJp,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ToriiVermilion,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = mod.descriptionId,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    mod.keyExpressions.forEach { vocab ->
-                        VocabCard(
-                            vocab = vocab,
-                            isSaved = vocab.japanese in savedJapaneseSet,
-                            onSpeak = onSpeakJapanese,
-                            onBookmark = {
-                                onBookmarkItem(
-                                    vocab.japanese,
-                                    "${vocab.reading} (${vocab.romaji})",
-                                    vocab.meaningId,
-                                    "JFT",
-                                    "JFT_A2",
-                                    vocab.exampleSentenceJp
+                )
+            }
+        } else {
+            items(modules, key = { it.id }) { mod ->
+                val done = mod.id in completedLessonIds
+                SketchCard(
+                    cornerRadius = 14.dp,
+                    shadowOffset = 3.dp,
+                    borderColor = if (done) MatchaGreen else MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LevelBadge(text = mod.sectionTag)
+                            IconButton(
+                                onClick = { onToggleLessonCompleted(mod.id) },
+                                modifier = Modifier.testTag("toggle_${mod.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (done) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                                    contentDescription = if (done) "Modul selesai" else "Tandai modul selesai",
+                                    tint = if (done) MatchaGreen else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                        }
+                        Text(text = mod.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = mod.topicJp,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold
                         )
-                    }
+                        Text(
+                            text = mod.descriptionId,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
-                    Surface(
-                        color = KintsugiGold.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-                            Icon(
-                                imageVector = Icons.Filled.Lightbulb,
-                                contentDescription = null,
-                                tint = KintsugiGold,
-                                modifier = Modifier.size(18.dp)
+                        mod.keyExpressions.forEach { vocab ->
+                            VocabCard(
+                                vocab = vocab,
+                                isSaved = vocab.japanese in savedJapaneseSet,
+                                onSpeak = onSpeakJapanese,
+                                onBookmark = {
+                                    onBookmarkItem(
+                                        vocab.japanese,
+                                        "${vocab.reading} (${vocab.romaji})",
+                                        vocab.meaningId,
+                                        "JFT",
+                                        "JFT_A2",
+                                        vocab.exampleSentenceJp
+                                    )
+                                }
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = mod.tipsId,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Lightbulb,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = mod.tipsId,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
@@ -628,6 +743,7 @@ private fun JftBasicSection(
 @Composable
 private fun SswSection(
     query: String,
+    onClearSearch: () -> Unit,
     completedLessonIds: List<String>,
     savedJapaneseSet: Set<String>,
     onToggleLessonCompleted: (String) -> Unit,
@@ -659,8 +775,14 @@ private fun SswSection(
                         onClick = { selectedSectorIdx = idx },
                         label = { Text(s.titleId.substringBefore(" (")) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MatchaGreen,
-                            selectedLabelColor = Color.White
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = idx == selectedSectorIdx,
+                            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
                         ),
                         modifier = Modifier.testTag("ssw_sector_chip_$idx")
                     )
@@ -669,83 +791,91 @@ private fun SswSection(
         }
 
         item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+            SketchCard(
+                cornerRadius = 14.dp,
+                shadowOffset = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LevelBadge(text = activeSector.titleJp)
                     Text(
-                        text = "${activeSector.titleId} • ${activeSector.titleJp}",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                        text = activeSector.titleId,
+                        style = MaterialTheme.typography.titleLarge
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = activeSector.descriptionId,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LevelBadge(
+                    Text(
                         text = activeSector.examInfo,
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MatchaGreen
                     )
                 }
             }
         }
 
-        item {
-            Text(
-                text = "Kosakata Wajib Bidang ${activeSector.titleId.substringBefore(" (")}",
-                style = MaterialTheme.typography.titleMedium
-            )
+        if (filteredVocab.isEmpty()) {
+            item {
+                EmptyDojoCard(
+                    icon = Icons.Outlined.SearchOff,
+                    title = "Istilah SSW tidak ditemukan",
+                    body = "Coba kata kunci lain atau pilih sektor kerja SSW lainnya.",
+                    action = {
+                        OutlinedButton(
+                            onClick = onClearSearch,
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline)
+                        ) { Text("Reset Pencarian") }
+                    }
+                )
+            }
+        } else {
+            items(filteredVocab, key = { it.id }) { vocab ->
+                VocabCard(
+                    vocab = vocab,
+                    isSaved = vocab.japanese in savedJapaneseSet,
+                    onSpeak = onSpeakJapanese,
+                    onBookmark = {
+                        onBookmarkItem(
+                            vocab.japanese,
+                            "${vocab.reading} (${vocab.romaji})",
+                            vocab.meaningId,
+                            "SSW",
+                            "SSW",
+                            vocab.exampleSentenceJp
+                        )
+                    }
+                )
+            }
         }
 
-        items(filteredVocab, key = { it.id }) { vocab ->
-            VocabCard(
-                vocab = vocab,
-                isSaved = vocab.japanese in savedJapaneseSet,
-                onSpeak = onSpeakJapanese,
-                onBookmark = {
-                    onBookmarkItem(
-                        vocab.japanese,
-                        "${vocab.reading} (${vocab.romaji})",
-                        vocab.meaningId,
-                        "SSW",
-                        "SSW",
-                        vocab.exampleSentenceJp
-                    )
-                }
-            )
-        }
-
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            SketchCard(
+                cornerRadius = 14.dp,
+                shadowOffset = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Filled.Shield,
+                            imageVector = Icons.Outlined.Shield,
                             contentDescription = null,
-                            tint = ToriiVermilion,
-                            modifier = Modifier.size(20.dp)
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(19.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Frasa SOP & Keselamatan Kerja",
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                     activeSector.safetyPhrases.forEach { (jp, idMeaning) ->
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onSpeakJapanese(jp, false) }
@@ -755,10 +885,16 @@ private fun SswSection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(text = jp, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(text = jp, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                     Text(text = idMeaning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                AudioSpeakButtons(japaneseText = jp, onSpeak = onSpeakJapanese)
+                                IconButton(onClick = { onSpeakJapanese(jp, false) }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                        contentDescription = "Putar frasa SOP",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
@@ -769,7 +905,7 @@ private fun SswSection(
         item {
             LessonCompleteButton(
                 completed = activeSector.id in completedLessonIds,
-                label = if (activeSector.id in completedLessonIds) "Bidang SSW Ini Selesai" else "Tandai Bidang SSW Selesai (+30 XP)",
+                label = if (activeSector.id in completedLessonIds) "Bidang SSW Selesai" else "Tandai Bidang SSW Selesai (+30 XP)",
                 onClick = { onToggleLessonCompleted(activeSector.id) },
                 testTagName = "complete_${activeSector.id}"
             )
@@ -784,56 +920,58 @@ private fun KanjiCard(
     onSpeak: (String, Boolean) -> Unit,
     onBookmark: () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    SketchCard(
+        cornerRadius = 13.dp,
+        shadowOffset = 2.5.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .clickable { onSpeak(kanji.exampleJp, false) },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = kanji.character,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .size(60.dp)
+                        .clickable { onSpeak(kanji.exampleJp, false) }
                 ) {
-                    Text(text = kanji.meaningId, style = MaterialTheme.typography.titleMedium)
-                    LevelBadge(text = "${kanji.strokes} goresan")
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = kanji.character,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
-                Text(
-                    text = "On: ${kanji.onyomi}  •  Kun: ${kanji.kunyomi}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "${kanji.exampleJp} (${kanji.exampleReading}) — ${kanji.exampleMeaning}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(text = kanji.meaningId, style = MaterialTheme.typography.titleMedium)
+                        LevelBadge(text = "${kanji.strokes} gor")
+                    }
+                    Text(
+                        text = "On: ${kanji.onyomi}  •  Kun: ${kanji.kunyomi}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${kanji.exampleJp} (${kanji.exampleReading}) — ${kanji.exampleMeaning}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                AudioSpeakButtons(japaneseText = kanji.exampleJp, onSpeak = onSpeak)
-                BookmarkFlashcardButton(isSaved = isSaved, onClick = onBookmark)
-            }
+            StudyActionBar(
+                japaneseText = kanji.exampleJp,
+                isBookmarked = isSaved,
+                onSpeak = onSpeak,
+                onBookmark = onBookmark,
+                tagPrefix = "kanji_${kanji.id}"
+            )
         }
     }
 }
@@ -845,17 +983,16 @@ private fun VocabCard(
     onSpeak: (String, Boolean) -> Unit,
     onBookmark: () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    SketchCard(
+        cornerRadius = 13.dp,
+        shadowOffset = 2.5.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -866,28 +1003,20 @@ private fun VocabCard(
                     Text(
                         text = "${vocab.reading}  •  ${vocab.romaji}",
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
-                        color = MaterialTheme.colorScheme.secondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AudioSpeakButtons(
-                        japaneseText = vocab.japanese,
-                        onSpeak = onSpeak,
-                        showSlowButton = true
-                    )
-                    BookmarkFlashcardButton(isSaved = isSaved, onClick = onBookmark)
-                }
+                LevelBadge(text = vocab.level)
             }
-            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = vocab.meaningId,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(6.dp))
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                 shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onSpeak(vocab.exampleSentenceJp, false) }
@@ -897,6 +1026,13 @@ private fun VocabCard(
                     Text(text = vocab.exampleSentenceId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            StudyActionBar(
+                japaneseText = vocab.japanese,
+                isBookmarked = isSaved,
+                onSpeak = onSpeak,
+                onBookmark = onBookmark,
+                tagPrefix = "vocab_${vocab.id}"
+            )
         }
     }
 }
@@ -908,40 +1044,35 @@ private fun GrammarCard(
     onSpeak: (String, Boolean) -> Unit,
     onBookmark: () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    SketchCard(
+        cornerRadius = 13.dp,
+        shadowOffset = 2.5.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(text = grammar.pattern, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(text = grammar.meaningId, style = MaterialTheme.typography.titleSmall)
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = grammar.pattern, style = MaterialTheme.typography.titleLarge, color = ToriiVermilion)
-                    Text(text = grammar.meaningId, style = MaterialTheme.typography.titleSmall)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AudioSpeakButtons(japaneseText = grammar.exampleJp, onSpeak = onSpeak)
-                    BookmarkFlashcardButton(isSaved = isSaved, onClick = onBookmark)
-                }
+                Text(
+                    text = "Rumus: ${grammar.formula}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
             }
-            LevelBadge(
-                text = "Rumus: ${grammar.formula}",
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-            )
             Text(
                 text = grammar.explanationId,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                 shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onSpeak(grammar.exampleJp, false) }
@@ -951,6 +1082,13 @@ private fun GrammarCard(
                     Text(text = grammar.exampleId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            StudyActionBar(
+                japaneseText = grammar.exampleJp,
+                isBookmarked = isSaved,
+                onSpeak = onSpeak,
+                onBookmark = onBookmark,
+                tagPrefix = "grammar_${grammar.id}"
+            )
         }
     }
 }
@@ -964,11 +1102,12 @@ private fun LessonCompleteButton(
 ) {
     Button(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (completed) MatchaGreen else MaterialTheme.colorScheme.primary,
             contentColor = Color.White
         ),
+        border = BorderStroke(1.3.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)

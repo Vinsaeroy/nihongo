@@ -134,5 +134,6 @@ data class QuizPrompt(
     val speakTextJp: String?,
     val options: List<String>,
     val correctIndex: Int,
-    val hintId: String
+    val hintId: String,
+    val questionTypeBadge: String = ""
 )

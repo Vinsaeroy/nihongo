@@ -2,8 +2,10 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,13 +35,16 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -79,6 +84,8 @@ import com.example.data.model.GameScore
 import com.example.data.model.StudyCard
 import com.example.data.model.UserProfile
 import com.example.ui.auth.AuthScreen
+import com.example.ui.components.SketchDivider
+import com.example.ui.components.sketchDotGridBackground
 import com.example.ui.screens.ExamScreen
 import com.example.ui.screens.GamesScreen
 import com.example.ui.screens.HomeScreen
@@ -192,6 +199,10 @@ private fun AuthenticatedDojoShell(
     var learnTabIndex by rememberSaveable { mutableIntStateOf(0) }
     var showAccountDialog by remember { mutableStateOf(false) }
 
+    BackHandler(enabled = currentTabIdx != 0) {
+        currentTabIdx = 0
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) {
         viewModel.toastEvents.collect { msg ->
@@ -259,60 +270,85 @@ private fun AuthenticatedDojoShell(
 
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Nihongo Dojo",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "日本語",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ToriiVermilion
-                            )
-                        }
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = { showAccountDialog = true },
-                            modifier = Modifier.testTag("account_profile_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.AccountCircle,
-                                contentDescription = "Profil akun dan keluar",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        titleContentColor = MaterialTheme.colorScheme.onBackground
+                Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+                    TopAppBar(
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Nihongo Dojo",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "スケッチ • 日本語",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        actions = {
+                            IconButton(
+                                onClick = { showAccountDialog = true },
+                                modifier = Modifier.testTag("account_profile_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AccountCircle,
+                                    contentDescription = "Profil akun dan keluar",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface
+                        )
                     )
-                )
+                    SketchDivider(
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                    )
+                }
             },
             bottomBar = {
                 if (!useNavRail) {
-                    NavigationBar(
-                        windowInsets = WindowInsets.navigationBars,
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        DojoDestination.entries.forEachIndexed { idx, dest ->
-                            val selected = currentTabIdx == idx
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { currentTabIdx = idx },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
-                                },
-                                label = { Text(dest.label) },
-                                modifier = Modifier.testTag("nav_item_${dest.name.lowercase()}")
+                    Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+                        SketchDivider(
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                        )
+                        NavigationBar(
+                            windowInsets = WindowInsets.navigationBars,
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 0.dp
+                        ) {
+                            val navColors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            DojoDestination.entries.forEachIndexed { idx, dest ->
+                                val selected = currentTabIdx == idx
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { currentTabIdx = idx },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = dest.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    colors = navColors,
+                                    modifier = Modifier.testTag("nav_item_${dest.name.lowercase()}")
+                                )
+                            }
                         }
                     }
                 }
@@ -324,8 +360,16 @@ private fun AuthenticatedDojoShell(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .sketchDotGridBackground()
             ) {
                 if (useNavRail) {
+                    val railColors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxHeight()
@@ -341,7 +385,14 @@ private fun AuthenticatedDojoShell(
                                         contentDescription = dest.label
                                     )
                                 },
-                                label = { Text(dest.label) }
+                                label = {
+                                    Text(
+                                        text = dest.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                colors = railColors
                             )
                         }
                     }

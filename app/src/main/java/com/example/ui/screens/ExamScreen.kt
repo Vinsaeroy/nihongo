@@ -27,18 +27,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.SlowMotionVideo
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -66,6 +63,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.curriculum.ExamBank
@@ -74,11 +72,10 @@ import com.example.data.model.ExamBlueprint
 import com.example.ui.components.EmptyDojoCard
 import com.example.ui.components.LevelBadge
 import com.example.ui.components.SectionHeader
-import com.example.ui.components.trackBadgeColor
-import com.example.ui.theme.KintsugiGold
+import com.example.ui.components.SketchCard
+import com.example.ui.components.SketchDivider
 import com.example.ui.theme.MatchaGreen
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.SumiIndigo
 import com.example.ui.theme.ToriiVermilion
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -198,61 +195,55 @@ private fun ExamHubContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Serene Study Hall Hero Banner
+        // Graphite Sketchbook Exam Arena Header
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(164.dp)
-                    .clip(RoundedCornerShape(22.dp))
+            val surfaceColor = MaterialTheme.colorScheme.surface
+            SketchCard(
+                cornerRadius = 16.dp,
+                shadowOffset = 4.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_exam_arena_1796437395948),
-                    contentDescription = "Ruang simulasi ujian Nihongo Dojo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    SumiIndigo.copy(alpha = 0.92f),
-                                    SumiIndigo.copy(alpha = 0.55f),
-                                    Color.Transparent
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_sketch_arena_banner_1796442550333),
+                        contentDescription = "Sketsa meja belajar simulasi ujian",
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.42f,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.0f to surfaceColor,
+                                    0.58f to surfaceColor.copy(alpha = 0.90f),
+                                    1.0f to surfaceColor.copy(alpha = 0.14f)
                                 )
                             )
-                        )
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    LevelBadge(
-                        text = "CBT EXAM SIMULATOR",
-                        containerColor = MatchaGreen,
-                        contentColor = Color.White
                     )
-                    Column {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth(0.80f)
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LevelBadge(text = "SIMULASI CBT")
                         Text(
-                            text = "Simulasi Ujian Resmi",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = Color.White
+                            text = "Ruang Simulasi Ujian",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "JFT-Basic A2, SSW Tokutei Ginou & JLPT N5–N1 lengkap dengan timer, audio Choukai & pembahasan.",
+                            text = "Latihan berbatas waktu untuk JFT-Basic A2, SSW Tokutei Ginou & JLPT N5–N1 lengkap dengan audio Choukai.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.9f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
         }
 
-        // Filter Chips
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(filters) { (key, label) ->
@@ -261,8 +252,14 @@ private fun ExamHubContent(
                         onClick = { selectedFilter = key },
                         label = { Text(label) },
                         colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selectedFilter == key,
+                            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
                         ),
                         modifier = Modifier.testTag("exam_filter_$key")
                     )
@@ -270,29 +267,22 @@ private fun ExamHubContent(
             }
         }
 
-        // Exam Blueprint Cards
         items(exams, key = { it.examType }) { exam ->
-            val accent = trackBadgeColor(exam.examType)
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            SketchCard(
+                cornerRadius = 14.dp,
+                shadowOffset = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LevelBadge(
-                            text = exam.shortBadge,
-                            containerColor = accent.copy(alpha = 0.14f),
-                            contentColor = accent
-                        )
+                        LevelBadge(text = exam.shortBadge)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Filled.Timer,
+                                imageVector = Icons.Outlined.Timer,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
@@ -305,84 +295,102 @@ private fun ExamHubContent(
                             )
                         }
                     }
-                    Text(text = exam.title, style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        text = exam.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(text = exam.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = exam.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    SketchDivider()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Lulus: >= ${exam.passingScore}/${exam.maxScore}",
+                            text = "Lulus >= ${exam.passingScore}/${exam.maxScore}",
                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
                             color = MatchaGreen
                         )
                         Button(
                             onClick = { onStartExam(exam) },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
-                            modifier = Modifier.testTag("start_exam_${exam.examType.lowercase()}")
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier
+                                .height(42.dp)
+                                .testTag("start_exam_${exam.examType.lowercase()}")
                         ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Mulai")
+                            Text("Mulai", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
             }
         }
 
-        // Cloud Exam History
         item {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             SectionHeader(
-                title = "Riwayat Ujian Anda",
-                subtitle = "Tersimpan otomatis di Cloud Firestore"
+                title = "Riwayat Simulasi",
+                subtitle = "Tersimpan otomatis di Cloud"
             )
         }
 
         if (examAttempts.isEmpty()) {
             item {
                 EmptyDojoCard(
-                    icon = Icons.Filled.History,
-                    title = "Belum Ada Riwayat Simulasi",
-                    body = "Selesaikan simulasi JFT-Basic, SSW, atau JLPT pertama Anda untuk melihat progres skor di sini."
+                    icon = Icons.Outlined.History,
+                    title = "Belum Ada Riwayat Ujian",
+                    body = "Selesaikan satu simulasi di atas untuk melihat perkembangan skor Anda di sini."
                 )
             }
         } else {
             items(examAttempts.take(10), key = { it.id.ifEmpty { "${it.examType}_${it.score}_${it.durationSeconds}" } }) { attempt ->
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                SketchCard(
+                    cornerRadius = 12.dp,
+                    shadowOffset = 2.5.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = attempt.examTitle, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = attempt.examTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Text(
                                 text = "Benar ${attempt.correctCount}/${attempt.totalQuestions} • ${attempt.durationSeconds / 60}m ${attempt.durationSeconds % 60}d",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Column(horizontalAlignment = Alignment.End) {
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
                                 text = "${attempt.score}/${attempt.maxScore}",
-                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
+                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
                                 color = if (attempt.passed) MatchaGreen else ToriiVermilion
                             )
                             LevelBadge(
-                                text = if (attempt.passed) "LULUS" else "ULANGI",
-                                containerColor = if (attempt.passed) MatchaGreen.copy(alpha = 0.14f) else ToriiVermilion.copy(alpha = 0.14f),
+                                text = if (attempt.passed) "LULUS" else "ULANG",
+                                containerColor = if (attempt.passed) MatchaGreen.copy(alpha = 0.16f) else ToriiVermilion.copy(alpha = 0.16f),
                                 contentColor = if (attempt.passed) MatchaGreen else ToriiVermilion
                             )
                         }
@@ -418,33 +426,27 @@ private fun ExamRunnerContent(
     }
 
     val question = blueprint.questions[currentIndex]
-    val minutesLeft = remainingSec / 60
-    val secondsLeft = remainingSec % 60
-    val timerLabel = String.format("%02d:%02d", minutesLeft, secondsLeft)
+    val timerLabel = String.format("%02d:%02d", remainingSec / 60, remainingSec % 60)
 
     if (showExitConfirm) {
         AlertDialog(
             onDismissRequest = { showExitConfirm = false },
             title = { Text("Keluar dari Simulasi?") },
-            text = { Text("Progres jawaban pada sesi ini tidak akan disimpan jika Anda keluar sekarang.") },
+            text = { Text("Jawaban pada sesi ini belum disimpan jika Anda keluar sekarang.") },
             confirmButton = {
                 TextButton(onClick = {
                     showExitConfirm = false
                     onExit()
-                }) { Text("Keluar", color = ToriiVermilion) }
+                }) { Text("Keluar", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showExitConfirm = false }) { Text("Lanjutkan Ujian") }
+                TextButton(onClick = { showExitConfirm = false }) { Text("Lanjutkan") }
             }
         )
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Exam Top Control Bar
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp
-        ) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -465,24 +467,25 @@ private fun ExamRunnerContent(
                         }
                     }
                     Surface(
-                        color = if (remainingSec < 120) ToriiVermilion.copy(alpha = 0.14f) else MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(10.dp)
+                        color = if (remainingSec < 120) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Timer,
+                                imageVector = Icons.Outlined.Timer,
                                 contentDescription = "Sisa waktu",
-                                tint = if (remainingSec < 120) ToriiVermilion else MaterialTheme.colorScheme.primary,
+                                tint = if (remainingSec < 120) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = timerLabel,
                                 style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
-                                color = if (remainingSec < 120) ToriiVermilion else MaterialTheme.colorScheme.primary
+                                color = if (remainingSec < 120) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -490,16 +493,17 @@ private fun ExamRunnerContent(
                 Spacer(modifier = Modifier.height(6.dp))
                 LinearProgressIndicator(
                     progress = { (currentIndex + 1f) / blueprint.questions.size.coerceAtLeast(1) },
-                    color = ToriiVermilion,
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(99.dp))
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(4.dp))
                 )
             }
         }
+        SketchDivider()
 
-        // Question Navigator Pills
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -510,13 +514,14 @@ private fun ExamRunnerContent(
                 Surface(
                     shape = CircleShape,
                     color = when {
-                        isCurrent -> ToriiVermilion
+                        isCurrent -> MaterialTheme.colorScheme.primary
                         isAnswered -> MatchaGreen
-                        else -> MaterialTheme.colorScheme.surfaceVariant
+                        else -> MaterialTheme.colorScheme.surface
                     },
-                    contentColor = if (isCurrent || isAnswered) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    contentColor = if (isCurrent || isAnswered) Color.White else MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clickable { currentIndex = idx }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -529,17 +534,15 @@ private fun ExamRunnerContent(
             }
         }
 
-        // Question Body + Options
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                SketchCard(
+                    cornerRadius = 14.dp,
+                    shadowOffset = 3.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -550,8 +553,9 @@ private fun ExamRunnerContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -562,46 +566,55 @@ private fun ExamRunnerContent(
                             )
                         }
 
-                        // Choukai Audio Player (Japanese TTS)
                         if (!question.audioScriptJp.isNullOrBlank()) {
                             Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
-                                        text = "Audio Choukai (Bahasa Jepang TTS)",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        text = "Audio Choukai (TTS Jepang)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(
                                             onClick = { onSpeakJapanese(question.audioScriptJp, false) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = ToriiVermilion, contentColor = Color.White),
-                                            modifier = Modifier.testTag("exam_play_audio_normal")
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .height(42.dp)
+                                                .testTag("exam_play_audio_normal")
                                         ) {
-                                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(17.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text("Putar 1x")
                                         }
                                         OutlinedButton(
                                             onClick = { onSpeakJapanese(question.audioScriptJp, true) },
-                                            modifier = Modifier.testTag("exam_play_audio_slow")
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                                            modifier = Modifier
+                                                .height(42.dp)
+                                                .testTag("exam_play_audio_slow")
                                         ) {
-                                            Icon(Icons.Outlined.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Outlined.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(17.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Lambat")
+                                            Text("0.7x")
                                         }
                                     }
-                                    TextButton(onClick = { showTranscript = !showTranscript }) {
-                                        Text(if (showTranscript) "Sembunyikan Transkrip" else "Lihat Transkrip Latihan")
+                                    TextButton(
+                                        onClick = { showTranscript = !showTranscript },
+                                        contentPadding = PaddingValues(horizontal = 4.dp)
+                                    ) {
+                                        Text(if (showTranscript) "Sembunyikan Transkrip" else "Lihat Transkrip")
                                     }
                                     if (showTranscript) {
                                         Text(
                                             text = question.audioScriptJp,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -614,38 +627,35 @@ private fun ExamRunnerContent(
             itemsIndexed(question.options) { optIdx, optionText ->
                 val isSelected = selectedAnswers[currentIndex] == optIdx
                 val optionLetter = listOf("A", "B", "C", "D").getOrElse(optIdx) { "${optIdx + 1}" }
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                    ),
-                    border = BorderStroke(
-                        width = if (isSelected) 2.dp else 1.dp,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                    ),
+                SketchCard(
+                    cornerRadius = 12.dp,
+                    shadowOffset = if (isSelected) 3.dp else 2.dp,
+                    containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                    borderColor = if (isSelected) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                    onClick = { selectedAnswers[currentIndex] = optIdx },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { selectedAnswers[currentIndex] = optIdx }
                         .testTag("exam_option_$optIdx")
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-                                ),
-                            contentAlignment = Alignment.Center
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.size(32.dp)
                         ) {
-                            Text(
-                                text = optionLetter,
-                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = optionLetter,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
@@ -658,23 +668,24 @@ private fun ExamRunnerContent(
             }
         }
 
-        // Bottom Navigation Buttons
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp
-        ) {
+        SketchDivider()
+        Surface(color = MaterialTheme.colorScheme.surface) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
                     onClick = { if (currentIndex > 0) currentIndex -= 1 },
                     enabled = currentIndex > 0,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Sebelumnya")
                 }
@@ -682,21 +693,29 @@ private fun ExamRunnerContent(
                 if (currentIndex < blueprint.questions.lastIndex) {
                     Button(
                         onClick = { currentIndex += 1 },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.testTag("exam_next_button")
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("exam_next_button")
                     ) {
                         Text("Berikutnya")
                         Spacer(modifier = Modifier.width(6.dp))
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(17.dp))
                     }
                 } else {
                     Button(
                         onClick = { onSubmit(selectedAnswers.toMap(), totalDurationSec - remainingSec) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
                         colors = ButtonDefaults.buttonColors(containerColor = MatchaGreen, contentColor = Color.White),
-                        modifier = Modifier.testTag("exam_submit_button")
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("exam_submit_button")
                     ) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Kumpulkan (${selectedAnswers.size}/${blueprint.questions.size})")
                     }
@@ -723,55 +742,63 @@ private fun ExamResultContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (result.passed) MatchaGreen else SumiIndigo
-                ),
+            SketchCard(
+                cornerRadius = 16.dp,
+                shadowOffset = 4.dp,
+                borderColor = if (result.passed) MatchaGreen else MaterialTheme.colorScheme.outline,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     LevelBadge(
-                        text = if (result.passed) "合格 • LULUS SIMULASI" else "不合格 • PERLU LATIHAN",
-                        containerColor = if (result.passed) KintsugiGold else ToriiVermilion,
-                        contentColor = Color.White
+                        text = if (result.passed) "合格 • LULUS" else "不合格 • PERLU LATIHAN",
+                        containerColor = if (result.passed) MatchaGreen.copy(alpha = 0.16f) else ToriiVermilion.copy(alpha = 0.16f),
+                        contentColor = if (result.passed) MatchaGreen else ToriiVermilion
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = "${result.score} / ${result.blueprint.maxScore}",
                         style = MaterialTheme.typography.displayLarge.copy(fontFamily = MonoFontFamily),
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = result.blueprint.title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White.copy(alpha = 0.92f)
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Benar ${result.correctCount}/${result.blueprint.questions.size} soal • Syarat >= ${result.blueprint.passingScore} • ${result.durationSeconds / 60}m ${result.durationSeconds % 60}d",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Benar ${result.correctCount} dari ${result.blueprint.questions.size} soal • Syarat lulus >= ${result.blueprint.passingScore} • Waktu ${result.durationSeconds / 60}m ${result.durationSeconds % 60}d",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         OutlinedButton(
                             onClick = onBackToHub,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f))
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
                         ) {
                             Text("Daftar Ujian")
                         }
                         Button(
                             onClick = onRetry,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = SumiIndigo)
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
                         ) {
-                            Text("Ulangi Simulasi")
+                            Text("Ulangi")
                         }
                     }
                 }
@@ -780,18 +807,17 @@ private fun ExamResultContent(
 
         item {
             SectionHeader(
-                title = "Pembahasan Lengkap",
-                subtitle = "Pelajari alasan jawaban benar untuk memperkuat pemahaman"
+                title = "Pembahasan Jawaban",
+                subtitle = "Evaluasi setiap soal untuk pemahaman menyeluruh"
             )
         }
 
         itemsIndexed(result.blueprint.questions) { idx, q ->
             val userAns = result.answers[idx]
             val isRight = userAns == q.correctIndex
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, if (isRight) MatchaGreen else ToriiVermilion.copy(alpha = 0.7f)),
+            SketchCard(
+                cornerRadius = 13.dp,
+                shadowOffset = 2.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -803,38 +829,42 @@ private fun ExamResultContent(
                         LevelBadge(text = "No. ${idx + 1} • ${q.section}")
                         LevelBadge(
                             text = if (isRight) "BENAR" else "SALAH",
-                            containerColor = if (isRight) MatchaGreen.copy(alpha = 0.14f) else ToriiVermilion.copy(alpha = 0.14f),
+                            containerColor = if (isRight) MatchaGreen.copy(alpha = 0.16f) else ToriiVermilion.copy(alpha = 0.16f),
                             contentColor = if (isRight) MatchaGreen else ToriiVermilion
                         )
                     }
                     Text(text = q.japanesePrompt, style = MaterialTheme.typography.titleSmall)
                     if (!q.audioScriptJp.isNullOrBlank()) {
-                        TextButton(onClick = { onSpeakJapanese(q.audioScriptJp, false) }) {
+                        TextButton(
+                            onClick = { onSpeakJapanese(q.audioScriptJp, false) },
+                            contentPadding = PaddingValues(horizontal = 4.dp)
+                        ) {
                             Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Putar Ulang Audio Choukai")
+                            Text("Putar Audio Choukai")
                         }
                     }
                     Text(
                         text = "Jawaban Anda: ${userAns?.let { q.options.getOrNull(it) } ?: "Tidak dijawab"}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isRight) MatchaGreen else ToriiVermilion
+                        color = if (isRight) MatchaGreen else MaterialTheme.colorScheme.error
                     )
                     if (!isRight) {
                         Text(
                             text = "Kunci Jawaban: ${q.options[q.correctIndex]}",
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = MatchaGreen
                         )
                     }
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                         shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Pembahasan: ${q.explanationId}",
+                            text = q.explanationId,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(10.dp)
                         )

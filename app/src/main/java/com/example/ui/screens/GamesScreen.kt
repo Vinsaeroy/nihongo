@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -31,16 +29,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Style
-import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -83,10 +78,11 @@ import com.example.ui.components.AudioSpeakButtons
 import com.example.ui.components.EmptyDojoCard
 import com.example.ui.components.LevelBadge
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.SketchCard
+import com.example.ui.components.SketchDivider
 import com.example.ui.theme.KintsugiGold
 import com.example.ui.theme.MatchaGreen
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.SumiIndigo
 import com.example.ui.theme.ToriiVermilion
 import kotlinx.coroutines.delay
 
@@ -100,7 +96,7 @@ fun GamesScreen(
     onReviewCard: (StudyCard, Boolean) -> Unit,
     onDeleteCard: (String) -> Unit
 ) {
-    var activeSubTab by remember { mutableIntStateOf(0) } // 0 = Quiz Games, 1 = Flashcards SRS
+    var activeSubTab by remember { mutableIntStateOf(0) }
     var activeGameMode by remember { mutableStateOf<QuizGameMode?>(null) }
 
     if (activeGameMode != null) {
@@ -118,19 +114,20 @@ fun GamesScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         TabRow(
             selectedTabIndex = activeSubTab,
-            containerColor = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.primary
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            divider = { SketchDivider() }
         ) {
             Tab(
                 selected = activeSubTab == 0,
                 onClick = { activeSubTab = 0 },
-                text = { Text("Arena Game Kuis") },
+                text = { Text("Arena Kuis", fontWeight = if (activeSubTab == 0) FontWeight.Bold else FontWeight.Medium) },
                 modifier = Modifier.testTag("games_subtab_quiz")
             )
             Tab(
                 selected = activeSubTab == 1,
                 onClick = { activeSubTab = 1 },
-                text = { Text("Flashcard (${studyCards.size})") },
+                text = { Text("Flashcard (${studyCards.size})", fontWeight = if (activeSubTab == 1) FontWeight.Bold else FontWeight.Medium) },
                 modifier = Modifier.testTag("games_subtab_flashcards")
             )
         }
@@ -166,56 +163,50 @@ private fun QuizHubContent(
             .fillMaxSize()
             .testTag("quiz_hub_list"),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Daruma Playful Hero Banner
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(158.dp)
-                    .clip(RoundedCornerShape(22.dp))
+            val surfaceColor = MaterialTheme.colorScheme.surface
+            SketchCard(
+                cornerRadius = 16.dp,
+                shadowOffset = 4.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_quiz_dojo_1796437397617),
-                    contentDescription = "Banner Daruma Arena Kuis Bahasa Jepang",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    SumiIndigo.copy(alpha = 0.90f),
-                                    SumiIndigo.copy(alpha = 0.45f),
-                                    Color.Transparent
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_sketch_arena_banner_1796442550333),
+                        contentDescription = "Sketsa latihan kuis Jepang",
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.42f,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.0f to surfaceColor,
+                                    0.58f to surfaceColor.copy(alpha = 0.90f),
+                                    1.0f to surfaceColor.copy(alpha = 0.14f)
                                 )
                             )
-                        )
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    LevelBadge(
-                        text = "QUIZ DOJO • COMBO XP",
-                        containerColor = KintsugiGold,
-                        contentColor = SumiIndigo
                     )
-                    Column {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth(0.78f)
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LevelBadge(text = "LATIHAN INTERAKTIF")
                         Text(
                             text = "Asah Refleks Nihongo",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = Color.White
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "5 mode mini-game dengan sistem kombo, 3 nyawa, dan suara Jepang TTS.",
+                            text = "5 mode kuis cepat dengan kombo XP, 3 nyawa, dan pelafalan audio Jepang.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.9f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -224,14 +215,15 @@ private fun QuizHubContent(
 
         items(QuizGameMode.entries) { mode ->
             val bestScore = bestByMode[mode.code] ?: 0L
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            SketchCard(
+                cornerRadius = 14.dp,
+                shadowOffset = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -239,20 +231,16 @@ private fun QuizHubContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            LevelBadge(
-                                text = mode.badge,
-                                containerColor = ToriiVermilion.copy(alpha = 0.14f),
-                                contentColor = ToriiVermilion
-                            )
+                            LevelBadge(text = mode.badge)
                             if (bestScore > 0L) {
                                 Text(
-                                    text = "Rekor: $bestScore",
+                                    text = "Rekor $bestScore",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
                                     color = MatchaGreen
                                 )
                             }
                         }
-                        Text(text = mode.title, style = MaterialTheme.typography.titleLarge)
+                        Text(text = mode.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
                             text = mode.subtitle,
                             style = MaterialTheme.typography.bodySmall,
@@ -262,11 +250,13 @@ private fun QuizHubContent(
                     Spacer(modifier = Modifier.width(12.dp))
                     Button(
                         onClick = { onStartGame(mode) },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = SumiIndigo, contentColor = Color.White),
-                        modifier = Modifier.testTag("play_game_${mode.code.lowercase()}")
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .height(42.dp)
+                            .testTag("play_game_${mode.code.lowercase()}")
                     ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Main")
                     }
@@ -285,20 +275,20 @@ private fun QuizGameArena(
 ) {
     BackHandler { onExit() }
 
-    val questions = remember(mode) { QuizGameBank.buildSession(mode, count = 8) }
-    var currentIdx by remember(mode) { mutableIntStateOf(0) }
-    var score by remember(mode) { mutableIntStateOf(0) }
-    var combo by remember(mode) { mutableIntStateOf(0) }
-    var maxCombo by remember(mode) { mutableIntStateOf(0) }
-    var correctCount by remember(mode) { mutableIntStateOf(0) }
-    var hearts by remember(mode) { mutableIntStateOf(3) }
-    var selectedOption by remember(currentIdx) { mutableStateOf<Int?>(null) }
-    var finished by remember(mode) { mutableStateOf(false) }
+    var sessionSeed by remember(mode) { mutableIntStateOf(0) }
+    val questions = remember(mode, sessionSeed) { QuizGameBank.buildSession(mode, count = 8) }
+    var currentIdx by remember(mode, sessionSeed) { mutableIntStateOf(0) }
+    var score by remember(mode, sessionSeed) { mutableIntStateOf(0) }
+    var combo by remember(mode, sessionSeed) { mutableIntStateOf(0) }
+    var maxCombo by remember(mode, sessionSeed) { mutableIntStateOf(0) }
+    var correctCount by remember(mode, sessionSeed) { mutableIntStateOf(0) }
+    var hearts by remember(mode, sessionSeed) { mutableIntStateOf(3) }
+    var selectedOption by remember(currentIdx, sessionSeed) { mutableStateOf<Int?>(null) }
+    var finished by remember(mode, sessionSeed) { mutableStateOf(false) }
 
     val currentQuestion: QuizPrompt? = questions.getOrNull(currentIdx)
 
-    // Auto-speak audio on Choukai Ear game mode when advancing
-    LaunchedEffect(currentIdx, finished) {
+    LaunchedEffect(currentIdx, finished, sessionSeed) {
         if (!finished && mode == QuizGameMode.CHOUKAI_EAR && currentQuestion?.speakTextJp != null) {
             delay(250L)
             onSpeakJapanese(currentQuestion.speakTextJp, false)
@@ -312,54 +302,69 @@ private fun QuizGameArena(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = SumiIndigo),
+            SketchCard(
+                cornerRadius = 16.dp,
+                shadowOffset = 4.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     LevelBadge(
-                        text = if (hearts > 0) "MISI SELESAI!" else "NYAWA HABIS",
-                        containerColor = if (hearts > 0) MatchaGreen else ToriiVermilion,
-                        contentColor = Color.White
+                        text = if (hearts > 0) "MISI SELESAI" else "NYAWA HABIS",
+                        containerColor = if (hearts > 0) MatchaGreen.copy(alpha = 0.16f) else ToriiVermilion.copy(alpha = 0.16f),
+                        contentColor = if (hearts > 0) MatchaGreen else ToriiVermilion
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "$score",
+                        text = "$score pt",
                         style = MaterialTheme.typography.displayLarge.copy(fontFamily = MonoFontFamily),
-                        color = KintsugiGold
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "POIN • ${mode.title}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White
+                        text = mode.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Akurasi $accuracy%  •  Kombo Maks x$maxCombo  •  +$xpEarned XP",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.88f)
+                        text = "Akurasi $accuracy%  •  Kombo x$maxCombo  •  +$xpEarned XP",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Button(
-                        onClick = onExit,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = SumiIndigo),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("game_finish_exit_button")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Kembali ke Arena Game", fontWeight = FontWeight.Bold)
+                        OutlinedButton(
+                            onClick = onExit,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("game_finish_exit_button")
+                        ) {
+                            Text("Kembali")
+                        }
+                        Button(
+                            onClick = { sessionSeed += 1 },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("game_play_again_button")
+                        ) {
+                            Text("Main Lagi")
+                        }
                     }
                 }
             }
@@ -367,183 +372,206 @@ private fun QuizGameArena(
         return
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // HUD Bar: Exit, Hearts, Score, Combo
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onExit) {
-                Icon(Icons.Filled.Close, contentDescription = "Keluar game")
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(3) { idx ->
-                    Icon(
-                        imageVector = Icons.Filled.Favorite,
-                        contentDescription = "Nyawa",
-                        tint = if (idx < hearts) ToriiVermilion else MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+        item {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (combo >= 2) {
-                    LevelBadge(
-                        text = "x$combo",
-                        containerColor = KintsugiGold,
-                        contentColor = SumiIndigo
-                    )
+                IconButton(onClick = onExit) {
+                    Icon(Icons.Filled.Close, contentDescription = "Keluar game")
                 }
-                Text(
-                    text = "$score pt",
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-
-        LinearProgressIndicator(
-            progress = { (currentIdx + 1f) / questions.size.coerceAtLeast(1) },
-            color = ToriiVermilion,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(99.dp))
-        )
-
-        // Prompt Card
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = currentQuestion.subPromptId,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = currentQuestion.headlineJp,
-                    fontSize = if (mode == QuizGameMode.KANA_SPRINT) 54.sp else 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    textAlign = TextAlign.Center
-                )
-                if (!currentQuestion.speakTextJp.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = { onSpeakJapanese(currentQuestion.speakTextJp, false) },
-                        colors = ButtonDefaults.buttonColors(containerColor = ToriiVermilion, contentColor = Color.White),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Putar Suara Jepang")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(3) { idx ->
+                        Icon(
+                            imageVector = Icons.Filled.Favorite,
+                            contentDescription = "Nyawa",
+                            tint = if (idx < hearts) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
-            }
-        }
-
-        // Answer Options
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            currentQuestion.options.forEachIndexed { optIdx, optText ->
-                val isAnswered = selectedOption != null
-                val isCorrectOpt = optIdx == currentQuestion.correctIndex
-                val isPicked = optIdx == selectedOption
-                val bgColor = when {
-                    !isAnswered -> MaterialTheme.colorScheme.surface
-                    isCorrectOpt -> MatchaGreen.copy(alpha = 0.18f)
-                    isPicked && !isCorrectOpt -> ToriiVermilion.copy(alpha = 0.18f)
-                    else -> MaterialTheme.colorScheme.surface
-                }
-                val borderColor = when {
-                    !isAnswered -> MaterialTheme.colorScheme.outlineVariant
-                    isCorrectOpt -> MatchaGreen
-                    isPicked && !isCorrectOpt -> ToriiVermilion
-                    else -> MaterialTheme.colorScheme.outlineVariant
-                }
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = bgColor),
-                    border = BorderStroke(if (isAnswered && (isCorrectOpt || isPicked)) 2.dp else 1.dp, borderColor),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !isAnswered) {
-                            selectedOption = optIdx
-                            if (optIdx == currentQuestion.correctIndex) {
-                                combo += 1
-                                if (combo > maxCombo) maxCombo = combo
-                                correctCount += 1
-                                score += 100 + (combo * 20)
-                            } else {
-                                combo = 0
-                                hearts = (hearts - 1).coerceAtLeast(0)
-                            }
-                        }
-                        .testTag("game_option_$optIdx")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (combo >= 2) {
+                        LevelBadge(
+                            text = "x$combo",
+                            containerColor = KintsugiGold.copy(alpha = 0.18f),
+                            contentColor = KintsugiGold
+                        )
+                    }
                     Text(
-                        text = optText,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                        text = "$score pt",
+                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(4.dp))
+            LinearProgressIndicator(
+                progress = { (currentIdx + 1f) / questions.size.coerceAtLeast(1) },
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(4.dp))
+            )
         }
 
-        // Feedback & Next Button
-        if (selectedOption != null) {
-            val wasCorrect = selectedOption == currentQuestion.correctIndex
-            Surface(
-                color = if (wasCorrect) MatchaGreen.copy(alpha = 0.12f) else ToriiVermilion.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(12.dp),
+        item {
+            SketchCard(
+                cornerRadius = 15.dp,
+                shadowOffset = 3.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = (if (wasCorrect) "Benar! " else "Kurang tepat. ") + currentQuestion.hintId,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            Button(
-                onClick = {
-                    val isDone = hearts <= 0 || currentIdx >= questions.lastIndex
-                    if (isDone) {
-                        val accuracy = ((correctCount.toDouble() / questions.size.coerceAtLeast(1)) * 100).toInt().coerceIn(0, 100)
-                        val xpEarned = (score / 10).coerceAtLeast(25)
-                        onFinishAndSave(score, accuracy, maxCombo, xpEarned)
-                        finished = true
-                    } else {
-                        currentIdx += 1
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LevelBadge(
+                            text = currentQuestion.questionTypeBadge.ifBlank { mode.badge }
+                        )
+                        Text(
+                            text = "${currentIdx + 1}/${questions.size}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                },
-                shape = RoundedCornerShape(14.dp),
+                    Text(
+                        text = currentQuestion.subPromptId,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = currentQuestion.headlineJp,
+                        fontSize = when {
+                            currentQuestion.headlineJp.length <= 3 -> 52.sp
+                            currentQuestion.headlineJp.length <= 8 -> 32.sp
+                            else -> 22.sp
+                        },
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+                    if (!currentQuestion.speakTextJp.isNullOrBlank()) {
+                        OutlinedButton(
+                            onClick = { onSpeakJapanese(currentQuestion.speakTextJp, false) },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.height(42.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Putar Suara")
+                        }
+                    }
+                }
+            }
+        }
+
+        itemsIndexed(currentQuestion.options) { optIdx, optText ->
+            val isAnswered = selectedOption != null
+            val isCorrectOpt = optIdx == currentQuestion.correctIndex
+            val isPicked = optIdx == selectedOption
+            val bgColor = when {
+                !isAnswered -> MaterialTheme.colorScheme.surface
+                isCorrectOpt -> MatchaGreen.copy(alpha = 0.16f)
+                isPicked && !isCorrectOpt -> MaterialTheme.colorScheme.errorContainer
+                else -> MaterialTheme.colorScheme.surface
+            }
+            val borderColor = when {
+                !isAnswered -> MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                isCorrectOpt -> MatchaGreen
+                isPicked && !isCorrectOpt -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+            }
+            SketchCard(
+                cornerRadius = 12.dp,
+                shadowOffset = 2.5.dp,
+                containerColor = bgColor,
+                borderColor = borderColor,
+                onClick = if (!isAnswered) {
+                    {
+                        selectedOption = optIdx
+                        if (optIdx == currentQuestion.correctIndex) {
+                            combo += 1
+                            if (combo > maxCombo) maxCombo = combo
+                            correctCount += 1
+                            score += 100 + (combo * 20)
+                        } else {
+                            combo = 0
+                            hearts = (hearts - 1).coerceAtLeast(0)
+                        }
+                    }
+                } else null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("game_next_button")
+                    .testTag("game_option_$optIdx")
             ) {
-                Text(if (hearts <= 0 || currentIdx >= questions.lastIndex) "Lihat Hasil" else "Lanjut")
+                Text(
+                    text = optText,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)
+                )
+            }
+        }
+
+        if (selectedOption != null) {
+            item {
+                val wasCorrect = selectedOption == currentQuestion.correctIndex
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = (if (wasCorrect) "Benar! " else "Kurang tepat. ") + currentQuestion.hintId,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        val isDone = hearts <= 0 || currentIdx >= questions.lastIndex
+                        if (isDone) {
+                            val accuracy = ((correctCount.toDouble() / questions.size.coerceAtLeast(1)) * 100).toInt().coerceIn(0, 100)
+                            val xpEarned = (score / 10).coerceAtLeast(25)
+                            onFinishAndSave(score, accuracy, maxCombo, xpEarned)
+                            finished = true
+                        } else {
+                            currentIdx += 1
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.3.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("game_next_button")
+                ) {
+                    Text(if (hearts <= 0 || currentIdx >= questions.lastIndex) "Lihat Hasil" else "Lanjut")
+                }
             }
         }
     }
@@ -557,7 +585,7 @@ private fun FlashcardDeckContent(
     onReviewCard: (StudyCard, Boolean) -> Unit,
     onDeleteCard: (String) -> Unit
 ) {
-    var filterMode by remember { mutableIntStateOf(0) } // 0=All, 1=ToReview, 2=Mastered
+    var filterMode by remember { mutableIntStateOf(0) }
     var showAddDialog by remember { mutableStateOf(false) }
     var activeDeckIdx by remember { mutableIntStateOf(0) }
     var isFlipped by remember { mutableStateOf(false) }
@@ -598,7 +626,7 @@ private fun FlashcardDeckContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    itemsIndexed(listOf("Semua", "Perlu Ulang", "Hafal")) { idx, label ->
+                    itemsIndexed(listOf("Semua", "Ulangi", "Hafal")) { idx, label ->
                         FilterChip(
                             selected = filterMode == idx,
                             onClick = {
@@ -606,17 +634,30 @@ private fun FlashcardDeckContent(
                                 activeDeckIdx = 0
                                 isFlipped = false
                             },
-                            label = { Text(label) }
+                            label = { Text(label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = filterMode == idx,
+                                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                            )
                         )
                     }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = { showAddDialog = true },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.testTag("add_custom_flashcard_button")
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .height(40.dp)
+                        .testTag("add_custom_flashcard_button")
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Kartu")
                 }
@@ -626,22 +667,31 @@ private fun FlashcardDeckContent(
         if (filteredCards.isEmpty()) {
             item {
                 EmptyDojoCard(
-                    icon = Icons.Filled.Style,
-                    title = "Deck Flashcard Masih Kosong",
-                    body = "Tekan ikon bookmark pada materi JLPT, JFT-Basic, atau SSW, atau buat kartu belajar pribadi lewat tombol + Kartu."
+                    icon = Icons.Outlined.Style,
+                    title = "Belum Ada Flashcard",
+                    body = "Simpan kosakata dari tab Materi atau buat kartu pribadi Anda sendiri.",
+                    action = {
+                        Button(
+                            onClick = { showAddDialog = true },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Buat Kartu Pertama")
+                        }
+                    }
                 )
             }
         } else {
-            // Interactive Flip Card Trainer
             val activeCard = filteredCards[safeDeckIdx]
             item {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                SketchCard(
+                    cornerRadius = 16.dp,
+                    shadowOffset = 4.dp,
+                    onClick = { isFlipped = !isFlipped },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { isFlipped = !isFlipped }
                         .testTag("flashcard_flip_surface")
                 ) {
                     Column(
@@ -658,7 +708,7 @@ private fun FlashcardDeckContent(
                             LevelBadge(text = "${activeCard.level} • ${safeDeckIdx + 1}/${filteredCards.size}")
                             AudioSpeakButtons(japaneseText = activeCard.japanese, onSpeak = onSpeakJapanese)
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
                         AnimatedContent(targetState = isFlipped, label = "card_flip") { flipped ->
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -666,7 +716,7 @@ private fun FlashcardDeckContent(
                             ) {
                                 Text(
                                     text = activeCard.japanese,
-                                    fontSize = 32.sp,
+                                    fontSize = 30.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center
@@ -677,19 +727,19 @@ private fun FlashcardDeckContent(
                                         Text(
                                             text = activeCard.reading,
                                             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily),
-                                            color = ToriiVermilion,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             textAlign = TextAlign.Center
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
                                         text = activeCard.meaning,
-                                        style = MaterialTheme.typography.titleLarge,
+                                        style = MaterialTheme.typography.titleMedium,
                                         color = MatchaGreen,
                                         textAlign = TextAlign.Center
                                     )
                                     if (activeCard.note.isNotBlank()) {
-                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             text = activeCard.note,
                                             style = MaterialTheme.typography.bodySmall,
@@ -698,17 +748,17 @@ private fun FlashcardDeckContent(
                                         )
                                     }
                                 } else {
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Spacer(modifier = Modifier.height(12.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = Icons.Filled.TouchApp,
+                                            imageVector = Icons.Outlined.TouchApp,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "Ketuk kartu untuk melihat arti",
+                                            text = "Ketuk kartu untuk balik",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -716,7 +766,7 @@ private fun FlashcardDeckContent(
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(18.dp))
+                        Spacer(modifier = Modifier.height(20.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -727,8 +777,11 @@ private fun FlashcardDeckContent(
                                     isFlipped = false
                                     activeDeckIdx = (safeDeckIdx + 1) % filteredCards.size
                                 },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -741,12 +794,15 @@ private fun FlashcardDeckContent(
                                     activeDeckIdx = (safeDeckIdx + 1) % filteredCards.size
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = MatchaGreen, contentColor = Color.White),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
                             ) {
                                 Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Sudah Hafal")
+                                Text("Hafal")
                             }
                         }
                     }
@@ -754,18 +810,19 @@ private fun FlashcardDeckContent(
             }
 
             item {
-                SectionHeader(title = "Daftar Kartu Tersimpan", subtitle = "Tersinkronisasi otomatis ke Cloud")
+                SectionHeader(title = "Daftar Kartu (${filteredCards.size})")
             }
 
             items(filteredCards, key = { it.id.ifEmpty { it.japanese } }) { card ->
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                SketchCard(
+                    cornerRadius = 12.dp,
+                    shadowOffset = 2.5.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -773,11 +830,11 @@ private fun FlashcardDeckContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(text = card.japanese, style = MaterialTheme.typography.titleMedium)
+                                Text(text = card.japanese, style = MaterialTheme.typography.titleSmall)
                                 LevelBadge(
                                     text = if (card.mastered) "HAFAL" else card.level,
-                                    containerColor = if (card.mastered) MatchaGreen.copy(alpha = 0.14f) else MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = if (card.mastered) MatchaGreen else MaterialTheme.colorScheme.onPrimaryContainer
+                                    containerColor = if (card.mastered) MatchaGreen.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (card.mastered) MatchaGreen else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             Text(

@@ -322,7 +322,9 @@ private fun AuthenticatedDojoShell(
         onCreateAnnouncement = viewModel::createAnnouncement,
         onToggleAnnouncementActive = viewModel::toggleAnnouncementActive,
         onDeleteAnnouncement = viewModel::deleteAnnouncement,
-        onModerateUser = viewModel::moderateUser,
+        onModerateUser = { target, muted, delta, reset ->
+            viewModel.moderateUser(target, muted, delta, reset)
+        },
         onSetUserAdminRole = viewModel::setUserAdminRole,
         onReconcileXp = viewModel::reconcileMyXp,
         onSignOut = { signOutUser(credentialManager, scope) }
@@ -360,7 +362,7 @@ private fun DojoShellUi(
     onCreateAnnouncement: (String, String) -> Unit,
     onToggleAnnouncementActive: (String, Boolean) -> Unit,
     onDeleteAnnouncement: (String) -> Unit,
-    onModerateUser: (LeaderboardEntry, Boolean, Long) -> Unit,
+    onModerateUser: (LeaderboardEntry, Boolean, Long, Boolean) -> Unit,
     onSetUserAdminRole: (LeaderboardEntry, Boolean) -> Unit,
     onReconcileXp: () -> Unit = {},
     onSignOut: (() -> Unit)?

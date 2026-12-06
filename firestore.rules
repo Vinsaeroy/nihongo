@@ -26,6 +26,23 @@ service cloud.firestore {
              (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
+    function isNotMuted(uid) {
+      return (!exists(/databases/$(database)/documents/users/$(uid)) ||
+              get(/databases/$(database)/documents/users/$(uid)).data.get('muted', false) == false) &&
+             (!exists(/databases/$(database)/documents/leaderboard/$(uid)) ||
+              get(/databases/$(database)/documents/leaderboard/$(uid)).data.get('muted', false) == false);
+    }
+
+    function canModerateUserTarget(targetUid) {
+      return isBootstrappedSuperAdmin() ||
+             (isSuperAdmin() &&
+              !exists(/databases/$(database)/documents/admins/$(targetUid)) &&
+              (!exists(/databases/$(database)/documents/users/$(targetUid)) ||
+               get(/databases/$(database)/documents/users/$(targetUid)).data.get('role', 'MEMBER') != 'SUPERADMIN') &&
+              (!exists(/databases/$(database)/documents/leaderboard/$(targetUid)) ||
+               get(/databases/$(database)/documents/leaderboard/$(targetUid)).data.get('role', 'MEMBER') != 'SUPERADMIN'));
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -55,7 +72,7 @@ service cloud.firestore {
              data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000 &&
              data.completedLessonIds is list && data.completedLessonIds.size() <= 500 &&
              (data.completedLessonIds.size() == 0 || data.completedLessonIds[0] is string) &&
-             data.bestQuizScore is int && data.bestQuizScore >= 0 && data.bestQuizScore <= 1000000 &&
+             data.bestQuizScore is int && data.bestQuizScore >= 0 && data.bestQuizScore <= 100000 &&
              data.lastStudyDate is string && data.lastStudyDate.size() <= 20 &&
              (!('role' in data) || (data.role is string && isValidRole(data.role))) &&
              (!('muted' in data) || data.muted is bool) &&
@@ -121,19 +138,33 @@ service cloud.firestore {
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
+    function isValidLeaderboardLevel(totalXp, level) {
+      return level is int && level >= 1 && level <= 200 &&
+             totalXp >= (level - 1) * 150 &&
+             (level == 200 || totalXp < level * 150);
+    }
+
     function isValidLeaderboardEntry(data, userId) {
       return data.userId is string && data.userId == userId &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
              data.targetTrack is string && isValidTargetTrack(data.targetTrack) &&
              data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 10000000 &&
-             data.level is int && data.level >= 1 && data.level <= 200 &&
-             data.bestQuizScore is int && data.bestQuizScore >= 0 && data.bestQuizScore <= 1000000 &&
+             isValidLeaderboardLevel(data.totalXp, data.level) &&
+             data.bestQuizScore is int && data.bestQuizScore >= 0 && data.bestQuizScore <= 100000 &&
              data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000 &&
              data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 500 &&
              data.role is string && isValidRole(data.role) &&
              data.muted is bool &&
              data.visibility is string && data.visibility == 'PUBLIC' &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function leaderboardMatchesUserProfile(data, userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        ? (data.totalXp == get(/databases/$(database)/documents/users/$(userId)).data.totalXp &&
+           data.bestQuizScore == get(/databases/$(database)/documents/users/$(userId)).data.bestQuizScore &&
+           data.completedCount == get(/databases/$(database)/documents/users/$(userId)).data.completedLessonIds.size())
+        : (data.totalXp <= 1000);
     }
 
     function isValidChannel(channel) {
@@ -185,7 +216,7 @@ service cloud.firestore {
 
     // 1. Private User Profiles & Personal Subcollections
     match /users/{userId} {
-      allow get: if (isOwner(userId) || isSuperAdmin()) && isValidId(userId);
+      allow get: if (isOwner(userId) || canModerateUserTarget(userId)) && isValidId(userId);
       allow list: if isBootstrappedSuperAdmin();
 
       allow create: if isOwner(userId) &&
@@ -200,7 +231,11 @@ service cloud.firestore {
                          'streakDays', 'completedLessonIds', 'bestQuizScore',
                          'lastStudyDate', 'createdAt', 'updatedAt'
                        ]) &&
-                       isValidUserProfile(incoming(), userId);
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().totalXp == 0 &&
+                       incoming().bestQuizScore == 0 &&
+                       incoming().completedLessonIds.size() == 0 &&
+                       incoming().streakDays <= 1;
 
       allow update: if isSignedIn() &&
                        isValidId(userId) &&
@@ -208,13 +243,15 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        (
-                         // Action: Learner updates own progress / track / name (cannot alter role or muted)
-                         (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
-                           'displayName', 'targetTrack', 'totalXp', 'streakDays',
-                           'completedLessonIds', 'bestQuizScore', 'lastStudyDate', 'updatedAt'
-                         ])) ||
-                         // Action: Superadmin moderation (mute, role label, XP reward adjustment)
-                         (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                         // Action: Learner updates own progress / track / name (bounded XP delta per op, cannot alter role or muted)
+                         (isOwner(userId) &&
+                          incoming().totalXp <= existing().totalXp + 500 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'targetTrack', 'totalXp', 'streakDays',
+                            'completedLessonIds', 'bestQuizScore', 'lastStudyDate', 'updatedAt'
+                          ])) ||
+                         // Action: Superadmin moderation (mute, role label, XP reward/penalty adjustment)
+                         (canModerateUserTarget(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
                            'totalXp', 'role', 'muted', 'updatedAt'
                          ]))
                        );
@@ -309,6 +346,7 @@ service cloud.firestore {
                          'muted', 'visibility', 'updatedAt'
                        ]) &&
                        isValidLeaderboardEntry(incoming(), userId) &&
+                       leaderboardMatchesUserProfile(incoming(), userId) &&
                        incoming().muted == false &&
                        (incoming().role == 'MEMBER' || isSuperAdmin());
 
@@ -317,21 +355,24 @@ service cloud.firestore {
                        isValidLeaderboardEntry(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        (
-                         // Action: Learner syncs own public stats (cannot unmute or self-promote role)
+                         // Action: Learner syncs own public stats (must match user profile or bounded delta, cannot unmute or self-promote role)
                          (isOwner(userId) &&
                           incoming().muted == existing().muted &&
                           (incoming().role == existing().role || isSuperAdmin()) &&
+                          (exists(/databases/$(database)/documents/users/$(userId))
+                            ? leaderboardMatchesUserProfile(incoming(), userId)
+                            : incoming().totalXp <= existing().totalXp + 500) &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
                             'displayName', 'targetTrack', 'totalXp', 'level',
                             'bestQuizScore', 'streakDays', 'completedCount', 'role', 'updatedAt'
                           ])) ||
                          // Action: Superadmin moderation on leaderboard entry
-                         (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                         (canModerateUserTarget(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
                            'totalXp', 'level', 'role', 'muted', 'updatedAt'
                          ]))
                        );
 
-      allow delete: if (isOwner(userId) || isSuperAdmin()) && isValidId(userId);
+      allow delete: if (isOwner(userId) || canModerateUserTarget(userId)) && isValidId(userId);
     }
 
     // 3. Community Chat Messages
@@ -341,6 +382,7 @@ service cloud.firestore {
 
       allow create: if isSignedIn() &&
                        isValidId(messageId) &&
+                       isNotMuted(request.auth.uid) &&
                        incoming().keys().hasAll([
                          'authorId', 'authorName', 'authorLevel', 'authorRole',
                          'channel', 'text', 'status', 'createdAt'

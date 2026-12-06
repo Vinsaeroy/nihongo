@@ -59,6 +59,20 @@ class DojoRepository(
             DojoRankSystem.BOOTSTRAPPED_SUPERADMIN_EMAILS.any { it.equals(email, ignoreCase = true) }
     }
 
+    private suspend fun isCallerAuthorizedSuperAdmin(uid: String): Boolean {
+        if (isBootstrappedSuperAdmin()) return true
+        return runCatching {
+            db.collection("admins").document(uid).get().await().exists()
+        }.getOrDefault(false)
+    }
+
+    private suspend fun resolveEffectiveSuperAdmin(uid: String, hintIsSuperAdmin: Boolean): Boolean {
+        if (isBootstrappedSuperAdmin()) return true
+        return runCatching {
+            db.collection("admins").document(uid).get().await().exists()
+        }.getOrDefault(hintIsSuperAdmin)
+    }
+
     private fun todayDateString(): String =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
@@ -215,7 +229,12 @@ class DojoRepository(
                     snapshot.toObjects(
                         LeaderboardEntry::class.java,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedWith(compareByDescending<LeaderboardEntry> { it.totalXp }.thenByDescending { it.bestQuizScore })
+                    ).sortedWith(
+                        compareByDescending<LeaderboardEntry> { it.totalXp }
+                            .thenByDescending { it.bestQuizScore }
+                            .thenByDescending { it.completedCount }
+                            .thenBy { it.userId }
+                    )
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -302,11 +321,13 @@ class DojoRepository(
     ) {
         val docRef = db.collection("leaderboard").document(uid)
         val safeName = displayName.trim().take(80).ifEmpty { "Pelajar Nihongo" }
-        val safeXp = totalXp.coerceIn(0L, 10_000_000L)
+        val safeXp = totalXp.coerceIn(0L, DojoRankSystem.MAX_TOTAL_XP)
         val safeLevel = DojoRankSystem.levelForXp(safeXp).toLong()
-        val safeBest = bestQuizScore.coerceIn(0L, 1_000_000L)
+        val safeBest = bestQuizScore.coerceIn(0L, 100_000L)
         val safeStreak = streakDays.coerceIn(0L, 10_000L)
         val safeCompleted = completedCount.coerceIn(0, 500).toLong()
+        val effectiveSuperAdmin = resolveEffectiveSuperAdmin(uid, isSuperAdmin)
+        val authoritativeRole = if (effectiveSuperAdmin) "SUPERADMIN" else "MEMBER"
 
         val existing = docRef.get().await()
         if (!existing.exists()) {
@@ -319,15 +340,13 @@ class DojoRepository(
                 "bestQuizScore" to safeBest,
                 "streakDays" to safeStreak,
                 "completedCount" to safeCompleted,
-                "role" to if (isSuperAdmin) "SUPERADMIN" else "MEMBER",
+                "role" to authoritativeRole,
                 "muted" to false,
                 "visibility" to "PUBLIC",
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(payload).await()
         } else {
-            val existingRole = existing.getString("role") ?: "MEMBER"
-            val nextRole = if (isSuperAdmin) "SUPERADMIN" else existingRole
             docRef.update(
                 mapOf(
                     "displayName" to safeName,
@@ -337,7 +356,7 @@ class DojoRepository(
                     "bestQuizScore" to safeBest,
                     "streakDays" to safeStreak,
                     "completedCount" to safeCompleted,
-                    "role" to nextRole,
+                    "role" to authoritativeRole,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -403,20 +422,27 @@ class DojoRepository(
             val uid = requireUserId(userId)
             val safeName = newDisplayName.trim().take(80)
             require(safeName.isNotEmpty()) { "Nama tampilan tidak boleh kosong." }
-            db.collection("users").document(uid).update(
+            val userDocRef = db.collection("users").document(uid)
+            userDocRef.update(
                 mapOf(
                     "displayName" to safeName,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            val snap = userDocRef.get().await()
+            val freshProfile = if (snap.exists()) {
+                snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } else {
+                currentProfile
+            }
             syncLeaderboardInternal(
                 uid = uid,
                 displayName = safeName,
-                targetTrack = currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
-                totalXp = currentProfile?.totalXp ?: 0L,
-                bestQuizScore = currentProfile?.bestQuizScore ?: 0L,
-                streakDays = currentProfile?.streakDays ?: 1L,
-                completedCount = currentProfile?.completedLessonIds?.size ?: 0,
+                targetTrack = freshProfile?.targetTrack ?: currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
+                totalXp = freshProfile?.totalXp ?: currentProfile?.totalXp ?: 0L,
+                bestQuizScore = freshProfile?.bestQuizScore ?: currentProfile?.bestQuizScore ?: 0L,
+                streakDays = freshProfile?.streakDays ?: currentProfile?.streakDays ?: 1L,
+                completedCount = freshProfile?.completedLessonIds?.size ?: currentProfile?.completedLessonIds?.size ?: 0,
                 isSuperAdmin = isSuperAdmin
             )
             Result.success(Unit)
@@ -437,20 +463,27 @@ class DojoRepository(
         val path = "users/$userId"
         return try {
             val uid = requireUserId(userId)
-            db.collection("users").document(uid).update(
+            val userDocRef = db.collection("users").document(uid)
+            userDocRef.update(
                 mapOf(
                     "targetTrack" to track.code,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            val snap = userDocRef.get().await()
+            val freshProfile = if (snap.exists()) {
+                snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } else {
+                currentProfile
+            }
             syncLeaderboardInternal(
                 uid = uid,
-                displayName = currentProfile?.displayName ?: "Pelajar Nihongo",
+                displayName = freshProfile?.displayName ?: currentProfile?.displayName ?: "Pelajar Nihongo",
                 targetTrack = track.code,
-                totalXp = currentProfile?.totalXp ?: 0L,
-                bestQuizScore = currentProfile?.bestQuizScore ?: 0L,
-                streakDays = currentProfile?.streakDays ?: 1L,
-                completedCount = currentProfile?.completedLessonIds?.size ?: 0,
+                totalXp = freshProfile?.totalXp ?: currentProfile?.totalXp ?: 0L,
+                bestQuizScore = freshProfile?.bestQuizScore ?: currentProfile?.bestQuizScore ?: 0L,
+                streakDays = freshProfile?.streakDays ?: currentProfile?.streakDays ?: 1L,
+                completedCount = freshProfile?.completedLessonIds?.size ?: currentProfile?.completedLessonIds?.size ?: 0,
                 isSuperAdmin = isSuperAdmin
             )
             Result.success(Unit)
@@ -968,20 +1001,47 @@ class DojoRepository(
         adminUserId: String,
         targetEntry: LeaderboardEntry,
         newMuted: Boolean,
-        bonusXpDelta: Long
+        bonusXpDelta: Long,
+        resetXp: Boolean = false
     ): Result<Unit> {
         val targetUid = targetEntry.userId.ifBlank { targetEntry.id }
         val path = "leaderboard/$targetUid"
         return try {
             val uid = requireUserId(adminUserId)
             require(targetUid.isNotBlank()) { "Target pengguna tidak valid." }
+            require(isCallerAuthorizedSuperAdmin(uid)) {
+                "Akses ditolak: hanya Superadmin yang dapat memoderasi pengguna."
+            }
+            if (!resetXp) {
+                require(bonusXpDelta in -10_000L..10_000L) {
+                    "Perubahan XP moderasi dibatasi antara -10.000 hingga +10.000 XP per aksi."
+                }
+            }
             require(!(uid == targetUid && bonusXpDelta > 0L)) {
                 "Superadmin tidak dapat menambah bonus XP ke akun sendiri."
             }
-            val nextXp = (targetEntry.totalXp + bonusXpDelta).coerceIn(0L, DojoRankSystem.MAX_TOTAL_XP)
+
+            val callerIsOwner = isBootstrappedSuperAdmin()
+            val lbDocRef = db.collection("leaderboard").document(targetUid)
+            val lbSnap = lbDocRef.get().await()
+            val freshRole = lbSnap.getString("role") ?: targetEntry.role
+            val freshXp = (lbSnap.getLong("totalXp") ?: targetEntry.totalXp).coerceIn(0L, DojoRankSystem.MAX_TOTAL_XP)
+
+            if (!callerIsOwner) {
+                val targetIsAdmin = freshRole == "SUPERADMIN"
+                require(!targetIsAdmin) {
+                    "Hanya pemilik utama yang dapat memoderasi akun Superadmin."
+                }
+            }
+
+            val nextXp = if (resetXp) {
+                0L
+            } else {
+                (freshXp + bonusXpDelta).coerceIn(0L, DojoRankSystem.MAX_TOTAL_XP)
+            }
             val nextLevel = DojoRankSystem.levelForXp(nextXp).toLong()
 
-            db.collection("leaderboard").document(targetUid).update(
+            lbDocRef.update(
                 mapOf(
                     "totalXp" to nextXp,
                     "level" to nextLevel,
@@ -992,7 +1052,8 @@ class DojoRepository(
 
             // Mirror moderation to user profile if present
             val userDoc = db.collection("users").document(targetUid)
-            if (userDoc.get().await().exists()) {
+            val userSnap = userDoc.get().await()
+            if (userSnap.exists()) {
                 userDoc.update(
                     mapOf(
                         "totalXp" to nextXp,
@@ -1020,6 +1081,12 @@ class DojoRepository(
         return try {
             val uid = requireUserId(adminUserId)
             require(targetUid.isNotBlank()) { "Target UID tidak valid." }
+            require(isBootstrappedSuperAdmin()) {
+                "Hanya pemilik utama yang dapat mengatur hak Superadmin."
+            }
+            require(uid != targetUid) {
+                "Tidak dapat mengubah hak Superadmin akun sendiri."
+            }
 
             if (promoteToAdmin) {
                 db.collection("admins").document(targetUid).set(
@@ -1040,6 +1107,16 @@ class DojoRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+
+            val userDoc = db.collection("users").document(targetUid)
+            if (userDoc.get().await().exists()) {
+                userDoc.update(
+                    mapOf(
+                        "role" to roleStr,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

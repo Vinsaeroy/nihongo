@@ -47,10 +47,10 @@ function makeValidProfile(uid, ts) {
     userId: uid,
     displayName: "Budi Sensei",
     targetTrack: "JFT_BASIC",
-    totalXp: 120,
-    streakDays: 3,
-    completedLessonIds: ["kana_seion", "jft_mod_1"],
-    bestQuizScore: 850,
+    totalXp: 0,
+    streakDays: 1,
+    completedLessonIds: [],
+    bestQuizScore: 0,
     lastStudyDate: "2026-12-04",
     createdAt: ts,
     updatedAt: ts,
@@ -349,4 +349,147 @@ test("Superadmin rifalos.id@gmail.com (verified vs unverified) & SSW_HOTEL ExamA
     })
   );
 });
+
+test("Security: Muted user blocked server-side from chat & secondary admin cannot moderate Superadmin", async () => {
+  const OWNER_UID = "owner_uid_1";
+  const OWNER_EMAIL = "burndnerui@gmail.com";
+  const SEC_ADMIN_UID = "secondary_admin_uid";
+  const ts = new Date(Date.now() - 5000);
+
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const secAdminDb = testEnv.authenticatedContext(SEC_ADMIN_UID).firestore();
+
+  await assertSucceeds(
+    ownerDb.collection("leaderboard").doc(OWNER_UID).set(makeValidLeaderboard(OWNER_UID, ts, "SUPERADMIN", false))
+  );
+  await assertSucceeds(
+    aliceDb.collection("leaderboard").doc(ALICE_UID).set(makeValidLeaderboard(ALICE_UID, ts, "MEMBER", false))
+  );
+  await assertSucceeds(
+    secAdminDb.collection("leaderboard").doc(SEC_ADMIN_UID).set(makeValidLeaderboard(SEC_ADMIN_UID, ts, "MEMBER", false))
+  );
+
+  // Owner promotes SEC_ADMIN_UID to Superadmin
+  await assertSucceeds(
+    ownerDb.collection("admins").doc(SEC_ADMIN_UID).set({
+      userId: SEC_ADMIN_UID,
+      grantedBy: OWNER_UID,
+      createdAt: ts,
+    })
+  );
+
+  // Secondary admin CAN mute regular member Alice
+  await assertSucceeds(
+    secAdminDb.collection("leaderboard").doc(ALICE_UID).update({
+      muted: true,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Muted Alice MUST be rejected server-side when trying to post a community message
+  await assertFails(
+    aliceDb.collection("community_messages").doc("msg_muted_alice").set(makeValidCommunityMessage(ALICE_UID, ts))
+  );
+
+  // Secondary admin MUST NOT be able to mute or alter XP of Owner
+  await assertFails(
+    secAdminDb.collection("leaderboard").doc(OWNER_UID).update({
+      muted: true,
+      totalXp: 0,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Owner CAN unmute Alice, after which Alice can post again
+  await assertSucceeds(
+    ownerDb.collection("leaderboard").doc(ALICE_UID).update({
+      muted: false,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("community_messages").doc("msg_unmuted_alice").set(makeValidCommunityMessage(ALICE_UID, ts))
+  );
+});
+
+test("Security: Top Player anti-inflation & secondary admin delete/get protection", async () => {
+  const OWNER_UID = "owner_uid_2";
+  const OWNER_EMAIL = "burndnerui@gmail.com";
+  const SEC_ADMIN_UID = "sec_admin_uid_2";
+  const ts = new Date(Date.now() - 5000);
+
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const secAdminDb = testEnv.authenticatedContext(SEC_ADMIN_UID).firestore();
+
+  await assertSucceeds(ownerDb.collection("users").doc(OWNER_UID).set(makeValidProfile(OWNER_UID, ts)));
+  await assertSucceeds(ownerDb.collection("leaderboard").doc(OWNER_UID).set(makeValidLeaderboard(OWNER_UID, ts, "SUPERADMIN", false)));
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(makeValidProfile(ALICE_UID, ts)));
+  await assertSucceeds(
+    ownerDb.collection("admins").doc(SEC_ADMIN_UID).set({
+      userId: SEC_ADMIN_UID,
+      grantedBy: OWNER_UID,
+      createdAt: ts,
+    })
+  );
+
+  // Reject creating profile with pre-inflated XP
+  await assertFails(
+    bobDb.collection("users").doc(BOB_UID).set({
+      ...makeValidProfile(BOB_UID, ts),
+      totalXp: 99999,
+    })
+  );
+
+  // Reject creating leaderboard entry with fake XP or mismatched level (0 XP vs Lv.200)
+  await assertFails(
+    aliceDb.collection("leaderboard").doc(ALICE_UID).set({
+      ...makeValidLeaderboard(ALICE_UID, ts),
+      totalXp: 50000,
+      level: 200,
+      bestQuizScore: 0,
+      completedCount: 0,
+    })
+  );
+  await assertFails(
+    bobDb.collection("leaderboard").doc(BOB_UID).set({
+      ...makeValidLeaderboard(BOB_UID, ts),
+      totalXp: 0,
+      level: 50,
+    })
+  );
+
+  // Valid leaderboard creation matching Alice's user profile (0 XP, Lv.1)
+  await assertSucceeds(
+    aliceDb.collection("leaderboard").doc(ALICE_UID).set({
+      ...makeValidLeaderboard(ALICE_UID, ts),
+      totalXp: 0,
+      level: 1,
+      bestQuizScore: 0,
+      completedCount: 0,
+    })
+  );
+
+  // Reject jumping user XP by +10000 in a single write
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      totalXp: 10000,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Secondary admin CANNOT delete Owner's leaderboard entry or read Owner's private user profile
+  await assertFails(secAdminDb.collection("leaderboard").doc(OWNER_UID).delete());
+  await assertFails(secAdminDb.collection("users").doc(OWNER_UID).get());
+});
+
+
 

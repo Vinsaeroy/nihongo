@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.VolumeOff
@@ -1043,22 +1044,44 @@ private fun TopPlayerLeaderboardTab(
     leaderboard: List<LeaderboardEntry>
 ) {
     var sortByQuizPoints by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     val sortedPlayers = remember(leaderboard, sortByQuizPoints) {
         if (sortByQuizPoints) {
             leaderboard.sortedWith(
                 compareByDescending<LeaderboardEntry> { it.bestQuizScore }
                     .thenByDescending { it.totalXp }
+                    .thenByDescending { it.completedCount }
+                    .thenBy { it.userId }
             )
         } else {
             leaderboard.sortedWith(
                 compareByDescending<LeaderboardEntry> { it.totalXp }
                     .thenByDescending { it.bestQuizScore }
+                    .thenByDescending { it.completedCount }
+                    .thenBy { it.userId }
             )
         }
     }
     val myRankIdx = remember(sortedPlayers, currentUserId) {
         sortedPlayers.indexOfFirst { it.userId == currentUserId }
+    }
+    val trimmedQuery = searchQuery.trim()
+    val filteredRankedPlayers = remember(sortedPlayers, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) {
+            sortedPlayers.mapIndexed { idx, entry -> (idx + 1) to entry }
+        } else {
+            sortedPlayers.mapIndexedNotNull { idx, entry ->
+                val trackLabel = StudyTrack.fromCode(entry.targetTrack).label
+                if (entry.displayName.contains(trimmedQuery, ignoreCase = true) ||
+                    trackLabel.contains(trimmedQuery, ignoreCase = true)
+                ) {
+                    (idx + 1) to entry
+                } else {
+                    null
+                }
+            }
+        }
     }
 
     LazyColumn(
@@ -1105,6 +1128,36 @@ private fun TopPlayerLeaderboardTab(
                     modifier = Modifier.testTag("leaderboard_sort_points")
                 )
             }
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { if (it.length <= 60) searchQuery = it },
+                placeholder = { Text("Cari nama pelajar atau jalur (JFT/SSW/JLPT)...") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = "Cari pemain"
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Hapus pencarian"
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("leaderboard_search_input")
+            )
         }
 
         if (sortedPlayers.isEmpty()) {
@@ -1155,201 +1208,219 @@ private fun TopPlayerLeaderboardTab(
                 }
             }
 
-            val topThree = sortedPlayers.take(3)
-            itemsIndexed(topThree, key = { _, e -> "top_${e.userId}" }) { idx, entry ->
-                val rank = idx + 1
-                val isMe = entry.userId == currentUserId
-                val entryLevel = DojoRankSystem.levelForXp(entry.totalXp)
-                val accentColor = when (rank) {
-                    1 -> KintsugiGold
-                    2 -> SumiIndigo
-                    else -> ToriiVermilion
+            if (filteredRankedPlayers.isEmpty()) {
+                item {
+                    EmptyDojoCard(
+                        icon = Icons.Outlined.Search,
+                        title = "Pelajar tidak ditemukan",
+                        body = "Tidak ada nama atau jalur belajar yang cocok dengan \"$trimmedQuery\"."
+                    )
                 }
-                val medalLabel = when (rank) {
-                    1 -> "JUARA #1"
-                    2 -> "JUARA #2"
-                    else -> "JUARA #3"
-                }
+            } else {
+                val topSection = if (trimmedQuery.isEmpty()) filteredRankedPlayers.take(3) else emptyList()
+                val listSection = if (trimmedQuery.isEmpty()) filteredRankedPlayers.drop(3) else filteredRankedPlayers
 
-                SketchCard(
-                    cornerRadius = 14.dp,
-                    shadowOffset = 3.dp,
-                    containerColor = if (rank == 1) KintsugiGold.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("leaderboard_top_$rank")
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = accentColor.copy(alpha = 0.2f),
-                                border = BorderStroke(1.3.dp, accentColor),
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (rank == 1) Icons.Filled.EmojiEvents else Icons.Filled.MilitaryTech,
-                                        contentDescription = medalLabel,
-                                        tint = accentColor,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    LevelBadge(
-                                        text = medalLabel,
-                                        containerColor = accentColor.copy(alpha = 0.18f),
-                                        contentColor = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    if (isMe) {
-                                        LevelBadge(
-                                            text = "ANDA",
-                                            containerColor = MatchaGreen.copy(alpha = 0.2f),
-                                            contentColor = MatchaGreen
-                                        )
-                                    }
-                                    if (entry.role == "SUPERADMIN") {
-                                        LevelBadge(text = "ADMIN")
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = entry.displayName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "Lv.$entryLevel • ${DojoRankSystem.rankTitle(entryLevel)} • ${StudyTrack.fromCode(entry.targetTrack).label}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                if (topSection.isNotEmpty()) {
+                    items(topSection, key = { (rank, e) -> "top_${rank}_${e.userId}" }) { (rank, entry) ->
+                        val isMe = entry.userId == currentUserId
+                        val entryLevel = DojoRankSystem.levelForXp(entry.totalXp)
+                        val accentColor = when (rank) {
+                            1 -> KintsugiGold
+                            2 -> SumiIndigo
+                            else -> ToriiVermilion
+                        }
+                        val medalLabel = when (rank) {
+                            1 -> "JUARA #1"
+                            2 -> "JUARA #2"
+                            else -> "JUARA #3"
                         }
 
-                        SketchDivider()
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        SketchCard(
+                            cornerRadius = 14.dp,
+                            shadowOffset = 3.dp,
+                            containerColor = if (rank == 1) KintsugiGold.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("leaderboard_top_$rank")
                         ) {
-                            PlayerMiniStat(
-                                icon = Icons.Outlined.Bolt,
-                                label = "Total XP",
-                                value = "${entry.totalXp} XP",
-                                highlighted = !sortByQuizPoints
-                            )
-                            PlayerMiniStat(
-                                icon = Icons.Outlined.SportsEsports,
-                                label = "Point Tertinggi",
-                                value = "${entry.bestQuizScore} pts",
-                                highlighted = sortByQuizPoints
-                            )
-                            PlayerMiniStat(
-                                icon = Icons.Outlined.LocalFireDepartment,
-                                label = "Streak",
-                                value = "${entry.streakDays} hr",
-                                highlighted = false
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = accentColor.copy(alpha = 0.2f),
+                                        border = BorderStroke(1.3.dp, accentColor),
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (rank == 1) Icons.Filled.EmojiEvents else Icons.Filled.MilitaryTech,
+                                                contentDescription = medalLabel,
+                                                tint = accentColor,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            LevelBadge(
+                                                text = medalLabel,
+                                                containerColor = accentColor.copy(alpha = 0.18f),
+                                                contentColor = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            if (isMe) {
+                                                LevelBadge(
+                                                    text = "ANDA",
+                                                    containerColor = MatchaGreen.copy(alpha = 0.2f),
+                                                    contentColor = MatchaGreen
+                                                )
+                                            }
+                                            if (entry.role == "SUPERADMIN") {
+                                                LevelBadge(text = "ADMIN")
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = entry.displayName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "Lv.$entryLevel • ${DojoRankSystem.rankTitle(entryLevel)} • ${StudyTrack.fromCode(entry.targetTrack).label}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                SketchDivider()
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    PlayerMiniStat(
+                                        icon = Icons.Outlined.Bolt,
+                                        label = "Total XP",
+                                        value = "${entry.totalXp} XP",
+                                        highlighted = !sortByQuizPoints
+                                    )
+                                    PlayerMiniStat(
+                                        icon = Icons.Outlined.SportsEsports,
+                                        label = "Point Tertinggi",
+                                        value = "${entry.bestQuizScore} pts",
+                                        highlighted = sortByQuizPoints
+                                    )
+                                    PlayerMiniStat(
+                                        icon = Icons.Outlined.LocalFireDepartment,
+                                        label = "Streak",
+                                        value = "${entry.streakDays} hr",
+                                        highlighted = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            val restPlayers = sortedPlayers.drop(3)
-            if (restPlayers.isNotEmpty()) {
-                item {
-                    SectionHeader(title = "Peringkat Lainnya")
-                }
-                itemsIndexed(restPlayers, key = { _, e -> "rank_${e.userId}" }) { idx, entry ->
-                    val rank = idx + 4
-                    val isMe = entry.userId == currentUserId
-                    val entryLevel = DojoRankSystem.levelForXp(entry.totalXp)
+                if (listSection.isNotEmpty()) {
+                    item {
+                        SectionHeader(
+                            title = if (trimmedQuery.isEmpty()) "Peringkat Lainnya" else "Hasil Pencarian (${listSection.size})"
+                        )
+                    }
+                    items(listSection, key = { (rank, e) -> "rank_${rank}_${e.userId}" }) { (rank, entry) ->
+                        val isMe = entry.userId == currentUserId
+                        val entryLevel = DojoRankSystem.levelForXp(entry.totalXp)
 
-                    SketchCard(
-                        cornerRadius = 12.dp,
-                        shadowOffset = 2.dp,
-                        containerColor = if (isMe) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        SketchCard(
+                            cornerRadius = 12.dp,
+                            shadowOffset = 2.dp,
+                            containerColor = if (isMe) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = "#$rank",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontFamily = MonoFontFamily,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.width(42.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = entry.displayName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (isMe) {
-                                        LevelBadge(
-                                            text = "ANDA",
-                                            containerColor = MatchaGreen.copy(alpha = 0.2f),
-                                            contentColor = MatchaGreen
-                                        )
-                                    }
-                                }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = "Lv.$entryLevel • ${entry.completedCount} modul • ${entry.streakDays} hr",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = if (sortByQuizPoints) "${entry.bestQuizScore} pts" else "${entry.totalXp} XP",
-                                    style = MaterialTheme.typography.titleSmall.copy(
+                                    text = "#$rank",
+                                    style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = MonoFontFamily,
                                         fontWeight = FontWeight.Bold
                                     ),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.width(44.dp)
                                 )
-                                Text(
-                                    text = if (sortByQuizPoints) "${entry.totalXp} XP" else "${entry.bestQuizScore} pts",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = entry.displayName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (isMe) {
+                                            LevelBadge(
+                                                text = "ANDA",
+                                                containerColor = MatchaGreen.copy(alpha = 0.2f),
+                                                contentColor = MatchaGreen
+                                            )
+                                        }
+                                        if (entry.role == "SUPERADMIN") {
+                                            LevelBadge(text = "ADMIN")
+                                        }
+                                    }
+                                    Text(
+                                        text = "Lv.$entryLevel • ${entry.completedCount} modul • ${entry.streakDays} hr • ${StudyTrack.fromCode(entry.targetTrack).label}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = if (sortByQuizPoints) "${entry.bestQuizScore} pts" else "${entry.totalXp} XP",
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontFamily = MonoFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (sortByQuizPoints) "${entry.totalXp} XP" else "${entry.bestQuizScore} pts",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

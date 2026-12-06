@@ -20,16 +20,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.VolumeOff
 import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +48,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,6 +68,7 @@ import com.example.data.model.CommunityChannel
 import com.example.data.model.CommunityMessage
 import com.example.data.model.DojoRankSystem
 import com.example.data.model.LeaderboardEntry
+import com.example.data.model.StudyTrack
 import com.example.ui.components.EmptyDojoCard
 import com.example.ui.components.LevelBadge
 import com.example.ui.components.SectionHeader
@@ -74,6 +83,15 @@ import com.example.ui.theme.ToriiVermilion
 import java.text.SimpleDateFormat
 import java.util.Locale
 
+private sealed interface PendingUserAction {
+    val target: LeaderboardEntry
+
+    data class AdjustXp(override val target: LeaderboardEntry, val delta: Long) : PendingUserAction
+    data class ResetXp(override val target: LeaderboardEntry) : PendingUserAction
+    data class ToggleMute(override val target: LeaderboardEntry, val newMuted: Boolean) : PendingUserAction
+    data class ToggleAdmin(override val target: LeaderboardEntry, val promote: Boolean) : PendingUserAction
+}
+
 @Composable
 fun SuperadminScreen(
     currentUserId: String,
@@ -87,7 +105,7 @@ fun SuperadminScreen(
     onToggleAnnouncementActive: (announcementId: String, active: Boolean) -> Unit,
     onDeleteAnnouncement: (announcementId: String) -> Unit,
     onDeleteMessage: (messageId: String) -> Unit,
-    onModerateUser: (target: LeaderboardEntry, muted: Boolean, bonusXpDelta: Long) -> Unit,
+    onModerateUser: (target: LeaderboardEntry, muted: Boolean, bonusXpDelta: Long, resetXp: Boolean) -> Unit,
     onSetUserAdminRole: (target: LeaderboardEntry, promote: Boolean) -> Unit,
     onBack: () -> Unit
 ) {
@@ -118,14 +136,109 @@ fun SuperadminScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var titleDraft by rememberSaveable { mutableStateOf("") }
     var bodyDraft by rememberSaveable { mutableStateOf("") }
+    var userSearchQuery by rememberSaveable { mutableStateOf("") }
+    var pendingUserAction by remember { mutableStateOf<PendingUserAction?>(null) }
 
     val totalUsers = leaderboard.size
     val totalCommunityXp = remember(leaderboard) { leaderboard.sumOf { it.totalXp } }
     val activeAnnouncementsCount = remember(announcements) { announcements.count { it.active } }
     val sortedUsers = remember(leaderboard) {
-        leaderboard.sortedByDescending { it.totalXp }
+        leaderboard.sortedWith(
+            compareByDescending<LeaderboardEntry> { it.totalXp }
+                .thenByDescending { it.bestQuizScore }
+                .thenByDescending { it.completedCount }
+                .thenBy { it.userId }
+        )
+    }
+    val filteredUsers = remember(sortedUsers, userSearchQuery) {
+        val q = userSearchQuery.trim()
+        if (q.isEmpty()) sortedUsers
+        else sortedUsers.filter { user ->
+            user.displayName.contains(q, ignoreCase = true) ||
+                StudyTrack.fromCode(user.targetTrack).label.contains(q, ignoreCase = true) ||
+                user.userId.contains(q, ignoreCase = true)
+        }
     }
     val timeFormatter = remember { SimpleDateFormat("dd MMM HH:mm", Locale.forLanguageTag("id-ID")) }
+
+    pendingUserAction?.let { action ->
+        val target = action.target
+        val (dialogTitle, dialogBody, confirmLabel, isDestructive) = when (action) {
+            is PendingUserAction.AdjustXp -> {
+                val signLabel = if (action.delta > 0L) "+${action.delta}" else "${action.delta}"
+                listOf(
+                    "Konfirmasi Ubah XP ($signLabel)",
+                    "Ubah XP milik ${target.displayName} sebesar $signLabel XP? Total XP saat ini: ${target.totalXp} XP.",
+                    "Terapkan",
+                    (action.delta < 0L).toString()
+                )
+            }
+            is PendingUserAction.ResetXp -> listOf(
+                "Reset XP ke 0?",
+                "Semua XP leaderboard milik ${target.displayName} (saat ini ${target.totalXp} XP) akan direset ke 0 (Lv.1). Gunakan untuk membersihkan XP yang bermasalah.",
+                "Reset XP",
+                "true"
+            )
+            is PendingUserAction.ToggleMute -> listOf(
+                if (action.newMuted) "Bisukan dari Chat?" else "Aktifkan Chat Pengguna?",
+                if (action.newMuted) {
+                    "${target.displayName} tidak akan dapat mengirim pesan di seluruh channel Komunitas (diblokir di server Firestore)."
+                } else {
+                    "${target.displayName} akan diizinkan mengirim pesan di Komunitas kembali."
+                },
+                if (action.newMuted) "Bisukan" else "Aktifkan",
+                action.newMuted.toString()
+            )
+            is PendingUserAction.ToggleAdmin -> listOf(
+                if (action.promote) "Promosikan jadi Superadmin?" else "Cabut Hak Superadmin?",
+                if (action.promote) {
+                    "${target.displayName} akan memperoleh akses Dashboard Superadmin (kelola pengumuman, moderasi chat, dan moderasi pelajar reguler)."
+                } else {
+                    "Hak Superadmin milik ${target.displayName} akan dicabut dan dikembalikan ke role Pelajar biasa."
+                },
+                if (action.promote) "Promosikan" else "Cabut Hak",
+                (!action.promote).toString()
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { pendingUserAction = null },
+            title = { Text(dialogTitle) },
+            text = { Text(dialogBody) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when (action) {
+                            is PendingUserAction.AdjustXp ->
+                                onModerateUser(target, target.muted, action.delta, false)
+                            is PendingUserAction.ResetXp ->
+                                onModerateUser(target, target.muted, 0L, true)
+                            is PendingUserAction.ToggleMute ->
+                                onModerateUser(target, action.newMuted, 0L, false)
+                            is PendingUserAction.ToggleAdmin ->
+                                onSetUserAdminRole(target, action.promote)
+                        }
+                        pendingUserAction = null
+                    },
+                    colors = if (isDestructive == "true") {
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        )
+                    } else {
+                        ButtonDefaults.buttonColors()
+                    },
+                    modifier = Modifier.testTag("superadmin_confirm_action")
+                ) {
+                    Text(confirmLabel)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingUserAction = null }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Header bar
@@ -468,23 +581,87 @@ fun SuperadminScreen(
                 else -> {
                     item {
                         SectionHeader(
-                            title = "Manajemen Pengguna (${sortedUsers.size})",
-                            subtitle = "Berikan bonus XP, bisukan chat, atau atur hak Superadmin"
+                            title = "Manajemen Pengguna (${filteredUsers.size}/${sortedUsers.size})",
+                            subtitle = "Moderasi chat, koreksi XP Top Player, atau atur hak Superadmin"
                         )
                     }
-                    if (sortedUsers.isEmpty()) {
+                    item {
+                        SketchCard(
+                            cornerRadius = 12.dp,
+                            shadowOffset = 1.5.dp,
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.VerifiedUser,
+                                    contentDescription = "Keamanan aktif",
+                                    tint = MatchaGreen,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Perlindungan aktif: daftar ini non-PII (tanpa email), status bisu & batas XP diverifikasi di server Firestore, serta akun Superadmin dilindungi dari admin sekunder.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = userSearchQuery,
+                            onValueChange = { if (it.length <= 60) userSearchQuery = it },
+                            placeholder = { Text("Cari nama pelajar, jalur (JFT/SSW/JLPT), atau UID...") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = "Cari pengguna"
+                                )
+                            },
+                            trailingIcon = {
+                                if (userSearchQuery.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = { userSearchQuery = "" },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = "Bersihkan pencarian"
+                                        )
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("superadmin_user_search")
+                        )
+                    }
+                    if (filteredUsers.isEmpty()) {
                         item {
                             EmptyDojoCard(
                                 icon = Icons.Outlined.Group,
-                                title = "Belum ada pengguna terdaftar",
-                                body = "Data pelajar yang aktif di papan peringkat akan tampil di sini."
+                                title = if (userSearchQuery.isBlank()) "Belum ada pengguna terdaftar" else "Pengguna tidak ditemukan",
+                                body = if (userSearchQuery.isBlank()) {
+                                    "Data pelajar yang aktif di papan peringkat akan tampil di sini."
+                                } else {
+                                    "Tidak ada pelajar yang cocok dengan \"$userSearchQuery\"."
+                                }
                             )
                         }
                     } else {
-                        items(sortedUsers, key = { it.userId }) { user ->
+                        items(filteredUsers, key = { it.userId }) { user ->
                             val isSelf = user.userId == currentUserId
                             val userLevel = DojoRankSystem.levelForXp(user.totalXp)
                             val isTargetAdmin = user.role == "SUPERADMIN"
+                            val canModerateTarget = !isSelf && (isBootstrappedOwner || !isTargetAdmin)
 
                             SketchCard(
                                 cornerRadius = 12.dp,
@@ -524,7 +701,7 @@ fun SuperadminScreen(
                                                 }
                                             }
                                             Text(
-                                                text = "Lv.$userLevel • ${user.totalXp} XP • Best ${user.bestQuizScore} pts • ${user.completedCount} modul",
+                                                text = "Lv.$userLevel • ${user.totalXp} XP • Best ${user.bestQuizScore} pts • ${user.completedCount} modul • ${StudyTrack.fromCode(user.targetTrack).label}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -536,7 +713,7 @@ fun SuperadminScreen(
                                         )
                                     }
 
-                                    if (!isSelf) {
+                                    if (canModerateTarget) {
                                         SketchDivider()
 
                                         Row(
@@ -544,12 +721,12 @@ fun SuperadminScreen(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             FilledTonalButton(
-                                                onClick = { onModerateUser(user, user.muted, 100L) },
+                                                onClick = { pendingUserAction = PendingUserAction.AdjustXp(user, 100L) },
                                                 shape = RoundedCornerShape(10.dp),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .height(44.dp)
+                                                    .height(48.dp)
                                                     .testTag("superadmin_bonus_xp_${user.userId}")
                                             ) {
                                                 Icon(
@@ -557,41 +734,86 @@ fun SuperadminScreen(
                                                     contentDescription = null,
                                                     modifier = Modifier.size(16.dp)
                                                 )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("+100 XP", style = MaterialTheme.typography.labelMedium)
+                                                Spacer(modifier = Modifier.width(3.dp))
+                                                Text("+100 XP", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                             }
 
                                             OutlinedButton(
-                                                onClick = { onModerateUser(user, !user.muted, 0L) },
+                                                onClick = { pendingUserAction = PendingUserAction.AdjustXp(user, -100L) },
+                                                enabled = user.totalXp > 0L,
                                                 shape = RoundedCornerShape(10.dp),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .height(44.dp)
-                                                    .testTag("superadmin_mute_${user.userId}")
+                                                    .height(48.dp)
+                                                    .testTag("superadmin_deduct_xp_${user.userId}")
                                             ) {
                                                 Icon(
-                                                    imageVector = if (user.muted) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeOff,
+                                                    imageVector = Icons.Outlined.Remove,
                                                     contentDescription = null,
                                                     modifier = Modifier.size(16.dp)
                                                 )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = if (user.muted) "Aktifkan Chat" else "Bisukan",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    maxLines = 1
+                                                Spacer(modifier = Modifier.width(3.dp))
+                                                Text("-100 XP", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                            }
+
+                                            OutlinedButton(
+                                                onClick = { pendingUserAction = PendingUserAction.ResetXp(user) },
+                                                enabled = user.totalXp > 0L,
+                                                shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(48.dp)
+                                                    .testTag("superadmin_reset_xp_${user.userId}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.RestartAlt,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
                                                 )
+                                                Spacer(modifier = Modifier.width(3.dp))
+                                                Text("Reset XP", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                             }
                                         }
+
+                                        OutlinedButton(
+                                            onClick = { pendingUserAction = PendingUserAction.ToggleMute(user, !user.muted) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                                .testTag("superadmin_mute_${user.userId}")
+                                        ) {
+                                            Icon(
+                                                imageVector = if (user.muted) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeOff,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = if (user.muted) "Aktifkan Chat Pengguna" else "Bisukan di Chat Komunitas",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    } else if (!isSelf && isTargetAdmin && !isBootstrappedOwner) {
+                                        SketchDivider()
+                                        Text(
+                                            text = "Akun Superadmin dilindungi — hanya pemilik utama yang dapat memoderasi akun ini.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
 
                                     if (isBootstrappedOwner && !isSelf && !isOfflineMode) {
                                         OutlinedButton(
-                                            onClick = { onSetUserAdminRole(user, !isTargetAdmin) },
+                                            onClick = { pendingUserAction = PendingUserAction.ToggleAdmin(user, !isTargetAdmin) },
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(44.dp)
+                                                .height(48.dp)
                                                 .testTag("superadmin_role_${user.userId}")
                                         ) {
                                             Icon(

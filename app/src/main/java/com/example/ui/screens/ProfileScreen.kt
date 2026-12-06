@@ -124,6 +124,8 @@ fun ProfileScreen(
         leaderboard.sortedWith(
             compareByDescending<LeaderboardEntry> { it.totalXp }
                 .thenByDescending { it.bestQuizScore }
+                .thenByDescending { it.completedCount }
+                .thenBy { it.userId }
         )
     }
     val myRankIndex = remember(rankedPlayers, currentUserId) {

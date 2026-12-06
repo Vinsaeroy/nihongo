@@ -186,6 +186,7 @@ class DojoViewModel(
     }
 
     private val inFlightLessonIds = mutableSetOf<String>()
+    private val inFlightModerationUserIds = mutableSetOf<String>()
     private var isSavingExam = false
     private var isSavingGame = false
     private var isReconcilingXp = false
@@ -461,6 +462,10 @@ class DojoViewModel(
     // --- Superadmin Actions ---
 
     fun createAnnouncement(title: String, body: String) {
+        if (!isSuperAdminState.value) {
+            _toastEvents.tryEmit("Akses ditolak: hanya Superadmin yang dapat membuat pengumuman")
+            return
+        }
         viewModelScope.launch {
             val profile = currentProfileOrNull()
             val res = repository.createAnnouncement(
@@ -474,6 +479,10 @@ class DojoViewModel(
     }
 
     fun toggleAnnouncementActive(announcementId: String, active: Boolean) {
+        if (!isSuperAdminState.value) {
+            _toastEvents.tryEmit("Akses ditolak: hanya Superadmin yang dapat mengubah pengumuman")
+            return
+        }
         viewModelScope.launch {
             val res = repository.toggleAnnouncementActive(currentUserId, announcementId, active)
             _toastEvents.tryEmit(
@@ -485,34 +494,90 @@ class DojoViewModel(
     }
 
     fun deleteAnnouncement(announcementId: String) {
+        if (!isSuperAdminState.value) {
+            _toastEvents.tryEmit("Akses ditolak: hanya Superadmin yang dapat menghapus pengumuman")
+            return
+        }
         viewModelScope.launch {
             val res = repository.deleteAnnouncement(currentUserId, announcementId)
             _toastEvents.tryEmit(if (res.isSuccess) "Pengumuman dihapus" else "Gagal menghapus pengumuman")
         }
     }
 
-    fun moderateUser(target: LeaderboardEntry, muted: Boolean, bonusXpDelta: Long) {
+    fun moderateUser(
+        target: LeaderboardEntry,
+        muted: Boolean,
+        bonusXpDelta: Long,
+        resetXp: Boolean = false
+    ) {
+        if (!isSuperAdminState.value) {
+            _toastEvents.tryEmit("Akses ditolak: hanya Superadmin yang dapat memoderasi pengguna")
+            return
+        }
+        val targetUid = target.userId.ifBlank { target.id }
+        if (targetUid.isBlank()) return
+        if (targetUid == currentUserId && bonusXpDelta > 0L) {
+            _toastEvents.tryEmit("Tidak dapat menambah bonus XP ke akun sendiri")
+            return
+        }
+        if (!isBootstrappedOwner && target.role == "SUPERADMIN") {
+            _toastEvents.tryEmit("Hanya pemilik utama yang dapat memoderasi akun Superadmin")
+            return
+        }
+        if (!inFlightModerationUserIds.add(targetUid)) return
         viewModelScope.launch {
-            val res = repository.moderateLeaderboardUser(currentUserId, target, muted, bonusXpDelta)
-            _toastEvents.tryEmit(
-                if (res.isSuccess) {
-                    if (bonusXpDelta != 0L) "Bonus +$bonusXpDelta XP diberikan ke ${target.displayName}"
-                    else if (muted) "${target.displayName} dibisukan dari chat"
-                    else "Status bisu ${target.displayName} dicabut"
-                } else "Gagal memoderasi pengguna"
-            )
+            try {
+                val res = repository.moderateLeaderboardUser(
+                    adminUserId = currentUserId,
+                    targetEntry = target,
+                    newMuted = muted,
+                    bonusXpDelta = bonusXpDelta,
+                    resetXp = resetXp
+                )
+                _toastEvents.tryEmit(
+                    if (res.isSuccess) {
+                        when {
+                            resetXp -> "XP ${target.displayName} berhasil direset ke 0"
+                            bonusXpDelta > 0L -> "Bonus +$bonusXpDelta XP diberikan ke ${target.displayName}"
+                            bonusXpDelta < 0L -> "XP ${target.displayName} dikurangi ${-bonusXpDelta} XP"
+                            muted -> "${target.displayName} dibisukan dari chat"
+                            else -> "Status bisu ${target.displayName} dicabut"
+                        }
+                    } else {
+                        res.exceptionOrNull()?.message ?: "Gagal memoderasi pengguna"
+                    }
+                )
+            } finally {
+                inFlightModerationUserIds.remove(targetUid)
+            }
         }
     }
 
     fun setUserAdminRole(target: LeaderboardEntry, promote: Boolean) {
+        if (!isBootstrappedOwner) {
+            _toastEvents.tryEmit("Hanya pemilik utama yang bisa mengatur role Superadmin")
+            return
+        }
+        val targetUid = target.userId.ifBlank { target.id }
+        if (targetUid.isBlank() || targetUid == currentUserId) {
+            _toastEvents.tryEmit("Tidak dapat mengubah hak Superadmin akun sendiri")
+            return
+        }
+        if (!inFlightModerationUserIds.add(targetUid)) return
         viewModelScope.launch {
-            val res = repository.setUserAdminRole(currentUserId, target, promote)
-            _toastEvents.tryEmit(
-                if (res.isSuccess) {
-                    if (promote) "${target.displayName} dipromosikan jadi Superadmin"
-                    else "Hak Superadmin ${target.displayName} dicabut"
-                } else "Hanya pemilik utama yang bisa mengatur role Superadmin"
-            )
+            try {
+                val res = repository.setUserAdminRole(currentUserId, target, promote)
+                _toastEvents.tryEmit(
+                    if (res.isSuccess) {
+                        if (promote) "${target.displayName} dipromosikan jadi Superadmin"
+                        else "Hak Superadmin ${target.displayName} dicabut"
+                    } else {
+                        res.exceptionOrNull()?.message ?: "Gagal mengubah hak Superadmin"
+                    }
+                )
+            } finally {
+                inFlightModerationUserIds.remove(targetUid)
+            }
         }
     }
 

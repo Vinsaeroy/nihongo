@@ -185,6 +185,11 @@ class DojoViewModel(
         }
     }
 
+    private val inFlightLessonIds = mutableSetOf<String>()
+    private var isSavingExam = false
+    private var isSavingGame = false
+    private var isReconcilingXp = false
+
     private fun currentProfileOrNull(): UserProfile? =
         (profileState.value as? UiState.Success)?.data
 
@@ -219,21 +224,27 @@ class DojoViewModel(
     }
 
     fun toggleLessonCompleted(lessonId: String) {
+        val cleanId = lessonId.trim()
+        if (cleanId.isEmpty() || !inFlightLessonIds.add(cleanId)) return
         viewModelScope.launch {
-            val profile = currentProfileOrNull()
-            val alreadyDone = profile?.completedLessonIds?.contains(lessonId) == true
-            val res = repository.toggleLessonCompleted(
-                userId = currentUserId,
-                lessonId = lessonId,
-                currentProfile = profile,
-                isSuperAdmin = isSuperAdminState.value
-            )
-            if (res.isSuccess) {
-                _toastEvents.tryEmit(
-                    if (alreadyDone) "Status selesai dibatalkan" else "+30 XP! Materi ditandai selesai"
+            try {
+                val profile = currentProfileOrNull()
+                val res = repository.toggleLessonCompleted(
+                    userId = currentUserId,
+                    lessonId = cleanId,
+                    currentProfile = profile,
+                    isSuperAdmin = isSuperAdminState.value
                 )
-            } else {
-                _toastEvents.tryEmit("Gagal memperbarui progres materi")
+                if (res.isSuccess) {
+                    val added = res.getOrDefault(false)
+                    _toastEvents.tryEmit(
+                        if (added) "+30 XP! Materi ditandai selesai" else "Status selesai dibatalkan (-30 XP)"
+                    )
+                } else {
+                    _toastEvents.tryEmit("Gagal memperbarui progres materi")
+                }
+            } finally {
+                inFlightLessonIds.remove(cleanId)
             }
         }
     }
@@ -248,26 +259,37 @@ class DojoViewModel(
         passed: Boolean,
         durationSeconds: Int
     ) {
+        if (isSavingExam) return
+        isSavingExam = true
         viewModelScope.launch {
-            val res = repository.recordExamAttempt(
-                userId = currentUserId,
-                examType = examType,
-                examTitle = examTitle,
-                score = score,
-                maxScore = maxScore,
-                correctCount = correctCount,
-                totalQuestions = totalQuestions,
-                passed = passed,
-                durationSeconds = durationSeconds,
-                currentProfile = currentProfileOrNull(),
-                isSuperAdmin = isSuperAdminState.value
-            )
-            if (res.isSuccess) {
-                _toastEvents.tryEmit(
-                    if (passed) "Lulus! Hasil ujian tersimpan (+120 XP)" else "Hasil ujian tersimpan (+50 XP)"
+            try {
+                val res = repository.recordExamAttempt(
+                    userId = currentUserId,
+                    examType = examType,
+                    examTitle = examTitle,
+                    score = score,
+                    maxScore = maxScore,
+                    correctCount = correctCount,
+                    totalQuestions = totalQuestions,
+                    passed = passed,
+                    durationSeconds = durationSeconds,
+                    currentProfile = currentProfileOrNull(),
+                    isSuperAdmin = isSuperAdminState.value
                 )
-            } else {
-                _toastEvents.tryEmit("Gagal menyimpan hasil simulasi ujian")
+                if (res.isSuccess) {
+                    val awardedXp = res.getOrDefault(0L)
+                    _toastEvents.tryEmit(
+                        when {
+                            passed && awardedXp > 0L -> "Lulus! Hasil ujian tersimpan (+$awardedXp XP)"
+                            awardedXp > 0L -> "Hasil ujian tersimpan (+$awardedXp XP)"
+                            else -> "Hasil ujian tersimpan (Jawab benar minimal 1 soal untuk XP)"
+                        }
+                    )
+                } else {
+                    _toastEvents.tryEmit("Gagal menyimpan hasil simulasi ujian")
+                }
+            } finally {
+                isSavingExam = false
             }
         }
     }
@@ -344,19 +366,56 @@ class DojoViewModel(
         maxCombo: Int,
         xpEarned: Int
     ) {
+        if (isSavingGame) return
+        isSavingGame = true
         viewModelScope.launch {
-            val res = repository.recordGameScore(
-                userId = currentUserId,
-                gameMode = gameMode,
-                score = score,
-                accuracyPercent = accuracyPercent,
-                maxCombo = maxCombo,
-                xpEarned = xpEarned,
-                currentProfile = currentProfileOrNull(),
-                isSuperAdmin = isSuperAdminState.value
-            )
-            if (res.isSuccess) {
-                _toastEvents.tryEmit("Skor game tersimpan! +$xpEarned XP")
+            try {
+                val res = repository.recordGameScore(
+                    userId = currentUserId,
+                    gameMode = gameMode,
+                    score = score,
+                    accuracyPercent = accuracyPercent,
+                    maxCombo = maxCombo,
+                    xpEarned = xpEarned,
+                    currentProfile = currentProfileOrNull(),
+                    isSuperAdmin = isSuperAdminState.value
+                )
+                if (res.isSuccess) {
+                    val awardedXp = res.getOrDefault(0)
+                    if (awardedXp > 0) {
+                        _toastEvents.tryEmit("Skor game tersimpan! +$awardedXp XP")
+                    } else {
+                        _toastEvents.tryEmit("Skor game tersimpan (Jawab benar untuk mendapat XP)")
+                    }
+                }
+            } finally {
+                isSavingGame = false
+            }
+        }
+    }
+
+    fun reconcileMyXp() {
+        if (isReconcilingXp) return
+        isReconcilingXp = true
+        viewModelScope.launch {
+            try {
+                val attempts = (examAttemptsState.value as? UiState.Success)?.data.orEmpty()
+                val scores = (gameScoresState.value as? UiState.Success)?.data.orEmpty()
+                val res = repository.reconcileUserXp(
+                    userId = currentUserId,
+                    currentProfile = currentProfileOrNull(),
+                    examAttempts = attempts,
+                    gameScores = scores,
+                    isSuperAdmin = isSuperAdminState.value
+                )
+                if (res.isSuccess) {
+                    val pureXp = res.getOrDefault(0L)
+                    _toastEvents.tryEmit("XP berhasil disinkronkan sesuai progres murni ($pureXp XP)")
+                } else {
+                    _toastEvents.tryEmit("Gagal menyinkronkan ulang XP")
+                }
+            } finally {
+                isReconcilingXp = false
             }
         }
     }

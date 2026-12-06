@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.curriculum.KotobaBank
 import com.example.data.curriculum.QuizGameBank
+import com.example.data.model.DojoRankSystem
 import com.example.data.model.GameScore
 import com.example.data.model.QuizGameMode
 import com.example.data.model.QuizPrompt
@@ -322,6 +323,7 @@ private fun QuizGameArena(
     var hearts by remember(mode, sessionSeed) { mutableIntStateOf(3) }
     var selectedOption by remember(currentIdx, sessionSeed) { mutableStateOf<Int?>(null) }
     var finished by remember(mode, sessionSeed) { mutableStateOf(false) }
+    var hasSavedResult by remember(mode, sessionSeed) { mutableStateOf(false) }
     var wrongShakeTrigger by remember(mode, sessionSeed) { mutableIntStateOf(0) }
     var feedbackTrigger by remember(mode, sessionSeed) { mutableIntStateOf(0) }
     var lastPointsEarned by remember(currentIdx, sessionSeed) { mutableIntStateOf(0) }
@@ -338,7 +340,7 @@ private fun QuizGameArena(
 
     if (finished || currentQuestion == null) {
         val accuracy = ((correctCount.toDouble() / questions.size.coerceAtLeast(1)) * 100).toInt().coerceIn(0, 100)
-        val xpEarned = (score / 10).coerceAtLeast(25)
+        val xpEarned = DojoRankSystem.calculateGameXp(score, correctCount)
 
         LaunchedEffect(finished, sessionSeed) {
             if (hearts > 0) onPlayVictory() else onPlayWrong()
@@ -646,9 +648,12 @@ private fun QuizGameArena(
                     onClick = {
                         val isDone = hearts <= 0 || currentIdx >= questions.lastIndex
                         if (isDone) {
-                            val accuracy = ((correctCount.toDouble() / questions.size.coerceAtLeast(1)) * 100).toInt().coerceIn(0, 100)
-                            val xpEarned = (score / 10).coerceAtLeast(25)
-                            onFinishAndSave(score, accuracy, maxCombo, xpEarned)
+                            if (!hasSavedResult) {
+                                hasSavedResult = true
+                                val accuracy = ((correctCount.toDouble() / questions.size.coerceAtLeast(1)) * 100).toInt().coerceIn(0, 100)
+                                val xpEarned = DojoRankSystem.calculateGameXp(score, correctCount)
+                                onFinishAndSave(score, accuracy, maxCombo, xpEarned)
+                            }
                             finished = true
                         } else {
                             currentIdx += 1

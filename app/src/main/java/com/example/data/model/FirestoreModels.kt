@@ -9,6 +9,11 @@ import com.google.firebase.firestore.ServerTimestamp
 
 object DojoRankSystem {
     const val XP_PER_LEVEL = 150L
+    const val LESSON_XP = 30L
+    const val EXAM_PASSED_XP = 120L
+    const val EXAM_MAX_EFFORT_XP = 45L
+    const val MAX_TOTAL_XP = 10_000_000L
+
     val BOOTSTRAPPED_SUPERADMIN_EMAILS: Set<String> = setOf(
         "burndnerui@gmail.com",
         "rifalos.id@gmail.com"
@@ -25,6 +30,65 @@ object DojoRankSystem {
 
     fun xpToNextLevel(totalXp: Long): Long =
         XP_PER_LEVEL - xpIntoLevel(totalXp)
+
+    /**
+     * Menghitung XP setelah toggle status selesai materi.
+     * Menandai selesai menambah +30 XP; membatalkan selesai mengurangi -30 XP (minimal 0)
+     * sehingga pengguna tidak bisa farming XP dengan menekan tombol selesai berulang-ulang.
+     */
+    fun computeLessonToggleXp(currentXp: Long, added: Boolean): Long {
+        val base = currentXp.coerceAtLeast(0L)
+        return if (added) {
+            (base + LESSON_XP).coerceIn(0L, MAX_TOTAL_XP)
+        } else {
+            (base - LESSON_XP).coerceIn(0L, MAX_TOTAL_XP)
+        }
+    }
+
+    /**
+     * Menghitung bonus XP simulasi ujian berdasarkan jawaban benar aktual.
+     * Jika 0 jawaban benar (submit kosong), XP = 0.
+     * Jika lulus, XP = 120. Jika belum lulus tetapi ada usaha (> 0 benar), XP proporsional 5..45.
+     */
+    fun calculateExamXp(correctCount: Int, totalQuestions: Int, passed: Boolean): Long {
+        val safeTotal = totalQuestions.coerceAtLeast(1)
+        val safeCorrect = correctCount.coerceIn(0, safeTotal)
+        if (safeCorrect <= 0) return 0L
+        if (passed) return EXAM_PASSED_XP
+        return ((safeCorrect.toLong() * EXAM_MAX_EFFORT_XP) / safeTotal.toLong()).coerceIn(5L, EXAM_MAX_EFFORT_XP)
+    }
+
+    /**
+     * Menghitung bonus XP dari mini-game kuis berdasarkan skor dan jumlah jawaban benar.
+     * Jika skor <= 0 atau jawaban benar <= 0, XP = 0 (mencegah farming saat nyawa habis tanpa menjawab benar).
+     */
+    fun calculateGameXp(score: Int, correctCount: Int): Int {
+        if (correctCount <= 0 || score <= 0) return 0
+        return (score / 10).coerceIn(10, 150)
+    }
+
+    /**
+     * Menghitung ulang total XP murni berdasarkan riwayat belajar yang sah (modul selesai + ujian + game).
+     */
+    fun calculatePureEarnedXp(
+        completedLessonCount: Int,
+        examAttempts: List<ExamAttempt>,
+        gameScores: List<GameScore>
+    ): Long {
+        val lessonXp = completedLessonCount.coerceAtLeast(0).toLong() * LESSON_XP
+        val examXp = examAttempts.sumOf { attempt ->
+            calculateExamXp(
+                correctCount = attempt.correctCount.toInt(),
+                totalQuestions = attempt.totalQuestions.toInt().coerceAtLeast(1),
+                passed = attempt.passed
+            )
+        }
+        val gameXp = gameScores.sumOf { gs ->
+            if (gs.score <= 0L || gs.accuracyPercent <= 0L) 0L
+            else gs.xpEarned.coerceIn(0L, (gs.score / 10L).coerceIn(10L, 150L))
+        }
+        return (lessonXp + examXp + gameXp).coerceIn(0L, MAX_TOTAL_XP)
+    }
 
     fun rankTitle(level: Int): String = when {
         level >= 20 -> "Sensei (Grandmaster)"

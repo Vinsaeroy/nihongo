@@ -467,14 +467,22 @@ class DojoRepository(
         lessonId: String,
         currentProfile: UserProfile?,
         isSuperAdmin: Boolean
-    ): Result<Unit> {
+    ): Result<Boolean> {
         val path = "users/$userId"
         return try {
             val uid = requireUserId(userId)
             val cleanId = lessonId.trim().take(64)
             require(cleanId.isNotEmpty()) { "ID materi tidak valid." }
 
-            val existingIds = currentProfile?.completedLessonIds.orEmpty().toMutableList()
+            val userDocRef = db.collection("users").document(uid)
+            val snap = userDocRef.get().await()
+            val freshProfile = if (snap.exists()) {
+                snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } else {
+                currentProfile
+            }
+
+            val existingIds = freshProfile?.completedLessonIds.orEmpty().distinct().toMutableList()
             val added = if (existingIds.contains(cleanId)) {
                 existingIds.remove(cleanId)
                 false
@@ -484,17 +492,18 @@ class DojoRepository(
                 }
                 true
             }
-            val currentXp = currentProfile?.totalXp ?: 0L
-            val nextXp = (currentXp + if (added) 30L else 0L).coerceIn(0L, 10_000_000L)
+            val currentXp = freshProfile?.totalXp ?: currentProfile?.totalXp ?: 0L
+            val nextXp = DojoRankSystem.computeLessonToggleXp(currentXp, added)
             val today = todayDateString()
-            val currentStreak = currentProfile?.streakDays ?: 1L
-            val nextStreak = if (currentProfile?.lastStudyDate != today && currentProfile?.lastStudyDate?.isNotEmpty() == true) {
+            val currentStreak = freshProfile?.streakDays ?: currentProfile?.streakDays ?: 1L
+            val lastDate = freshProfile?.lastStudyDate ?: currentProfile?.lastStudyDate.orEmpty()
+            val nextStreak = if (added && lastDate != today && lastDate.isNotEmpty()) {
                 (currentStreak + 1L).coerceAtMost(10_000L)
             } else {
                 currentStreak.coerceAtLeast(1L)
             }
 
-            db.collection("users").document(uid).update(
+            userDocRef.update(
                 mapOf(
                     "completedLessonIds" to existingIds,
                     "totalXp" to nextXp,
@@ -505,15 +514,15 @@ class DojoRepository(
             ).await()
             syncLeaderboardInternal(
                 uid = uid,
-                displayName = currentProfile?.displayName ?: "Pelajar Nihongo",
-                targetTrack = currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
+                displayName = freshProfile?.displayName ?: currentProfile?.displayName ?: "Pelajar Nihongo",
+                targetTrack = freshProfile?.targetTrack ?: currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
                 totalXp = nextXp,
-                bestQuizScore = currentProfile?.bestQuizScore ?: 0L,
+                bestQuizScore = freshProfile?.bestQuizScore ?: currentProfile?.bestQuizScore ?: 0L,
                 streakDays = nextStreak,
                 completedCount = existingIds.size,
                 isSuperAdmin = isSuperAdmin
             )
-            Result.success(Unit)
+            Result.success(added)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -534,7 +543,7 @@ class DojoRepository(
         durationSeconds: Int,
         currentProfile: UserProfile?,
         isSuperAdmin: Boolean
-    ): Result<Unit> {
+    ): Result<Long> {
         var path = "users/$userId/exam_attempts"
         return try {
             val uid = requireUserId(userId)
@@ -562,9 +571,22 @@ class DojoRepository(
             )
             docRef.set(payload).await()
 
-            val xpBonus = if (passed) 120L else 50L
-            val nextXp = ((currentProfile?.totalXp ?: 0L) + xpBonus).coerceIn(0L, 10_000_000L)
-            db.collection("users").document(uid).update(
+            val userDocRef = db.collection("users").document(uid)
+            val snap = userDocRef.get().await()
+            val freshProfile = if (snap.exists()) {
+                snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } else {
+                currentProfile
+            }
+
+            val xpBonus = DojoRankSystem.calculateExamXp(
+                correctCount = safeCorrect,
+                totalQuestions = safeTotal,
+                passed = passed
+            )
+            val currentXp = freshProfile?.totalXp ?: currentProfile?.totalXp ?: 0L
+            val nextXp = (currentXp + xpBonus).coerceIn(0L, DojoRankSystem.MAX_TOTAL_XP)
+            userDocRef.update(
                 mapOf(
                     "totalXp" to nextXp,
                     "lastStudyDate" to todayDateString(),
@@ -573,16 +595,16 @@ class DojoRepository(
             ).await()
             syncLeaderboardInternal(
                 uid = uid,
-                displayName = currentProfile?.displayName ?: "Pelajar Nihongo",
-                targetTrack = currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
+                displayName = freshProfile?.displayName ?: currentProfile?.displayName ?: "Pelajar Nihongo",
+                targetTrack = freshProfile?.targetTrack ?: currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
                 totalXp = nextXp,
-                bestQuizScore = currentProfile?.bestQuizScore ?: 0L,
-                streakDays = currentProfile?.streakDays ?: 1L,
-                completedCount = currentProfile?.completedLessonIds?.size ?: 0,
+                bestQuizScore = freshProfile?.bestQuizScore ?: currentProfile?.bestQuizScore ?: 0L,
+                streakDays = freshProfile?.streakDays ?: currentProfile?.streakDays ?: 1L,
+                completedCount = freshProfile?.completedLessonIds?.size ?: currentProfile?.completedLessonIds?.size ?: 0,
                 isSuperAdmin = isSuperAdmin
             )
 
-            Result.success(Unit)
+            Result.success(xpBonus)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -691,7 +713,7 @@ class DojoRepository(
         xpEarned: Int,
         currentProfile: UserProfile?,
         isSuperAdmin: Boolean
-    ): Result<Unit> {
+    ): Result<Int> {
         var path = "users/$userId/game_scores"
         return try {
             val uid = requireUserId(userId)
@@ -701,7 +723,8 @@ class DojoRepository(
             val safeScore = score.coerceIn(0, 100_000)
             val safeAcc = accuracyPercent.coerceIn(0, 100)
             val safeCombo = maxCombo.coerceIn(0, 500)
-            val safeXp = xpEarned.coerceIn(0, 50_000)
+            val maxAllowedXpForScore = if (safeScore <= 0 || safeAcc <= 0) 0 else (safeScore / 10).coerceIn(10, 150)
+            val safeXp = xpEarned.coerceIn(0, maxAllowedXpForScore)
 
             val payload = mapOf(
                 "userId" to uid,
@@ -714,9 +737,21 @@ class DojoRepository(
             )
             docRef.set(payload).await()
 
-            val nextXp = ((currentProfile?.totalXp ?: 0L) + safeXp).coerceIn(0L, 10_000_000L)
-            val bestScore = maxOf(currentProfile?.bestQuizScore ?: 0L, safeScore.toLong())
-            db.collection("users").document(uid).update(
+            val userDocRef = db.collection("users").document(uid)
+            val snap = userDocRef.get().await()
+            val freshProfile = if (snap.exists()) {
+                snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } else {
+                currentProfile
+            }
+
+            val currentXp = freshProfile?.totalXp ?: currentProfile?.totalXp ?: 0L
+            val nextXp = (currentXp + safeXp).coerceIn(0L, DojoRankSystem.MAX_TOTAL_XP)
+            val bestScore = maxOf(
+                freshProfile?.bestQuizScore ?: currentProfile?.bestQuizScore ?: 0L,
+                safeScore.toLong()
+            )
+            userDocRef.update(
                 mapOf(
                     "totalXp" to nextXp,
                     "bestQuizScore" to bestScore,
@@ -726,20 +761,69 @@ class DojoRepository(
             ).await()
             syncLeaderboardInternal(
                 uid = uid,
-                displayName = currentProfile?.displayName ?: "Pelajar Nihongo",
-                targetTrack = currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
+                displayName = freshProfile?.displayName ?: currentProfile?.displayName ?: "Pelajar Nihongo",
+                targetTrack = freshProfile?.targetTrack ?: currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
                 totalXp = nextXp,
                 bestQuizScore = bestScore,
-                streakDays = currentProfile?.streakDays ?: 1L,
-                completedCount = currentProfile?.completedLessonIds?.size ?: 0,
+                streakDays = freshProfile?.streakDays ?: currentProfile?.streakDays ?: 1L,
+                completedCount = freshProfile?.completedLessonIds?.size ?: currentProfile?.completedLessonIds?.size ?: 0,
                 isSuperAdmin = isSuperAdmin
             )
 
-            Result.success(Unit)
+            Result.success(safeXp)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reconcileUserXp(
+        userId: String,
+        currentProfile: UserProfile?,
+        examAttempts: List<ExamAttempt>,
+        gameScores: List<GameScore>,
+        isSuperAdmin: Boolean
+    ): Result<Long> {
+        val path = "users/$userId"
+        return try {
+            val uid = requireUserId(userId)
+            val userDocRef = db.collection("users").document(uid)
+            val snap = userDocRef.get().await()
+            val freshProfile = if (snap.exists()) {
+                snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } else {
+                currentProfile
+            }
+            val completedIds = freshProfile?.completedLessonIds.orEmpty().distinct()
+            val pureXp = DojoRankSystem.calculatePureEarnedXp(
+                completedLessonCount = completedIds.size,
+                examAttempts = examAttempts,
+                gameScores = gameScores
+            )
+            userDocRef.update(
+                mapOf(
+                    "completedLessonIds" to completedIds,
+                    "totalXp" to pureXp,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            syncLeaderboardInternal(
+                uid = uid,
+                displayName = freshProfile?.displayName ?: currentProfile?.displayName ?: "Pelajar Nihongo",
+                targetTrack = freshProfile?.targetTrack ?: currentProfile?.targetTrack ?: StudyTrack.JFT_BASIC.code,
+                totalXp = pureXp,
+                bestQuizScore = freshProfile?.bestQuizScore ?: currentProfile?.bestQuizScore ?: 0L,
+                streakDays = freshProfile?.streakDays ?: currentProfile?.streakDays ?: 1L,
+                completedCount = completedIds.size,
+                isSuperAdmin = isSuperAdmin
+            )
+            Result.success(pureXp)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }
@@ -889,9 +973,12 @@ class DojoRepository(
         val targetUid = targetEntry.userId.ifBlank { targetEntry.id }
         val path = "leaderboard/$targetUid"
         return try {
-            requireUserId(adminUserId)
+            val uid = requireUserId(adminUserId)
             require(targetUid.isNotBlank()) { "Target pengguna tidak valid." }
-            val nextXp = (targetEntry.totalXp + bonusXpDelta).coerceIn(0L, 10_000_000L)
+            require(!(uid == targetUid && bonusXpDelta > 0L)) {
+                "Superadmin tidak dapat menambah bonus XP ke akun sendiri."
+            }
+            val nextXp = (targetEntry.totalXp + bonusXpDelta).coerceIn(0L, DojoRankSystem.MAX_TOTAL_XP)
             val nextLevel = DojoRankSystem.levelForXp(nextXp).toLong()
 
             db.collection("leaderboard").document(targetUid).update(

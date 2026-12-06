@@ -77,7 +77,11 @@ import com.example.ui.components.AnimatedResultStamp
 import com.example.ui.components.AnswerFeedbackBanner
 import com.example.ui.components.CelebrationBurstCanvas
 import com.example.ui.components.EmptyDojoCard
+import com.example.ui.components.ExamCertificateBuilder
+import com.example.ui.components.ExamCertificateDialog
+import com.example.ui.components.ExamCertificateSpec
 import com.example.ui.components.LevelBadge
+import com.example.ui.components.OfficialJapaneseCertificatePaper
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SketchCard
 import com.example.ui.components.SketchDivider
@@ -103,6 +107,7 @@ private sealed interface ExamScreenMode {
 @Composable
 fun ExamScreen(
     examAttempts: List<ExamAttempt>,
+    candidateName: String = "Pelajar Nihongo",
     onSpeakJapanese: (String, Boolean) -> Unit,
     onStopAudio: () -> Unit,
     onSaveExamAttempt: (
@@ -124,6 +129,7 @@ fun ExamScreen(
     when (val current = mode) {
         is ExamScreenMode.Hub -> ExamHubContent(
             examAttempts = examAttempts,
+            candidateName = candidateName,
             onStartExam = { blueprint -> mode = ExamScreenMode.Running(blueprint) }
         )
 
@@ -161,6 +167,7 @@ fun ExamScreen(
 
         is ExamScreenMode.Result -> ExamResultContent(
             result = current,
+            candidateName = candidateName,
             onSpeakJapanese = onSpeakJapanese,
             onPlayVictory = onPlayVictory,
             onPlayWrong = onPlayWrong,
@@ -179,9 +186,19 @@ fun ExamScreen(
 @Composable
 private fun ExamHubContent(
     examAttempts: List<ExamAttempt>,
+    candidateName: String,
     onStartExam: (ExamBlueprint) -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf("ALL") }
+    var activeCertificateSpec by remember { mutableStateOf<ExamCertificateSpec?>(null) }
+
+    activeCertificateSpec?.let { spec ->
+        ExamCertificateDialog(
+            spec = spec,
+            initialCandidateName = candidateName,
+            onDismiss = { activeCertificateSpec = null }
+        )
+    }
     val filters = listOf(
         "ALL" to "Semua (${ExamBank.allExams.size})",
         "JFT" to "JFT-Basic",
@@ -368,40 +385,62 @@ private fun ExamHubContent(
                     shadowOffset = 2.5.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = attempt.examTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Benar ${attempt.correctCount}/${attempt.totalQuestions} • ${attempt.durationSeconds / 60}m ${attempt.durationSeconds % 60}d",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = attempt.examTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Benar ${attempt.correctCount}/${attempt.totalQuestions} • ${attempt.durationSeconds / 60}m ${attempt.durationSeconds % 60}d",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "${attempt.score}/${attempt.maxScore}",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
+                                    color = if (attempt.passed) MatchaGreen else ToriiVermilion
+                                )
+                                LevelBadge(
+                                    text = if (attempt.passed) "LULUS" else "ULANG",
+                                    containerColor = if (attempt.passed) MatchaGreen.copy(alpha = 0.16f) else ToriiVermilion.copy(alpha = 0.16f),
+                                    contentColor = if (attempt.passed) MatchaGreen else ToriiVermilion
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                activeCertificateSpec = ExamCertificateBuilder.fromHistoricalAttempt(attempt)
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(38.dp)
+                                .testTag("open_history_certificate_${attempt.id.ifEmpty { attempt.examType }}")
                         ) {
                             Text(
-                                text = "${attempt.score}/${attempt.maxScore}",
-                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
-                                color = if (attempt.passed) MatchaGreen else ToriiVermilion
-                            )
-                            LevelBadge(
-                                text = if (attempt.passed) "LULUS" else "ULANG",
-                                containerColor = if (attempt.passed) MatchaGreen.copy(alpha = 0.16f) else ToriiVermilion.copy(alpha = 0.16f),
-                                contentColor = if (attempt.passed) MatchaGreen else ToriiVermilion
+                                text = "Lihat Sertifikat Hasil Ujian (合否結果通知書)",
+                                style = MaterialTheme.typography.labelMedium
                             )
                         }
                     }
@@ -428,6 +467,7 @@ private fun ExamRunnerContent(
     var showTranscript by remember(currentIndex) { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
     var showSubmitConfirm by remember { mutableStateOf(false) }
+    var hasSubmitted by remember(blueprint.examType) { mutableStateOf(false) }
     var instantCheckMode by remember(blueprint.examType) { mutableStateOf(true) }
     var wrongShakeTrigger by remember(blueprint.examType) { mutableIntStateOf(0) }
     var feedbackTrigger by remember(blueprint.examType) { mutableIntStateOf(0) }
@@ -441,11 +481,14 @@ private fun ExamRunnerContent(
     }
 
     LaunchedEffect(blueprint.examType) {
-        while (remainingSec > 0) {
+        while (remainingSec > 0 && !hasSubmitted) {
             delay(1000L)
             remainingSec -= 1
         }
-        onSubmit(selectedAnswers.toMap(), totalDurationSec)
+        if (!hasSubmitted) {
+            hasSubmitted = true
+            onSubmit(selectedAnswers.toMap(), totalDurationSec)
+        }
     }
 
     val question = blueprint.questions[currentIndex]
@@ -468,7 +511,10 @@ private fun ExamRunnerContent(
             confirmButton = {
                 TextButton(onClick = {
                     showSubmitConfirm = false
-                    onSubmit(selectedAnswers.toMap(), totalDurationSec - remainingSec)
+                    if (!hasSubmitted) {
+                        hasSubmitted = true
+                        onSubmit(selectedAnswers.toMap(), totalDurationSec - remainingSec)
+                    }
                 }) { Text("Kumpulkan", color = MatchaGreen, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
@@ -957,6 +1003,7 @@ private fun ExamRunnerContent(
 @Composable
 private fun ExamResultContent(
     result: ExamScreenMode.Result,
+    candidateName: String,
     onSpeakJapanese: (String, Boolean) -> Unit,
     onPlayVictory: () -> Unit = {},
     onPlayWrong: () -> Unit = {},
@@ -966,6 +1013,22 @@ private fun ExamResultContent(
     BackHandler { onBackToHub() }
 
     val eval = result.evaluation
+    var showCertificateDialog by remember { mutableStateOf(false) }
+    val certificateSpec = remember(result) {
+        ExamCertificateBuilder.fromLiveResult(
+            blueprint = result.blueprint,
+            evaluation = result.evaluation,
+            durationSeconds = result.durationSeconds
+        )
+    }
+
+    if (showCertificateDialog) {
+        ExamCertificateDialog(
+            spec = certificateSpec,
+            initialCandidateName = candidateName,
+            onDismiss = { showCertificateDialog = false }
+        )
+    }
 
     LaunchedEffect(result) {
         if (eval.passed) onPlayVictory() else onPlayWrong()
@@ -1035,6 +1098,25 @@ private fun ExamResultContent(
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
+                    Button(
+                        onClick = { showCertificateDialog = true },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (eval.passed) MatchaGreen else MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_exam_certificate_button")
+                    ) {
+                        Text(
+                            text = "Buka Sertifikat Hasil Ujian Resmi (合否結果通知書)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1061,6 +1143,25 @@ private fun ExamResultContent(
                         }
                     }
                 }
+            }
+        }
+
+        // Embedded Official Japanese Result Certificate Preview
+        item {
+            SectionHeader(
+                title = "Lembar Sertifikat Hasil Ujian",
+                subtitle = "Ketuk sertifikat untuk ubah nama peserta, salin, atau bagikan"
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showCertificateDialog = true }
+            ) {
+                OfficialJapaneseCertificatePaper(
+                    spec = certificateSpec,
+                    candidateName = candidateName
+                )
             }
         }
 

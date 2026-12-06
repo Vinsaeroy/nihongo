@@ -1,11 +1,19 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -33,14 +41,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.SlowMotionVideo
+import androidx.compose.material.icons.outlined.TipsAndUpdates
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -64,10 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -80,10 +84,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.curriculum.KanaStrokeBank
-import com.example.data.curriculum.KanaStrokeSpec
-import com.example.data.curriculum.StrokeGuide
 import com.example.data.model.KanaChar
-import com.example.ui.components.AnswerFeedbackBanner
 import com.example.ui.components.LevelBadge
 import com.example.ui.components.SketchCard
 import com.example.ui.components.SketchDivider
@@ -93,24 +94,34 @@ import com.example.ui.theme.MatchaGreen
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ToriiVermilion
 import com.example.util.JapaneseReadingHelper
-import kotlin.math.atan2
-import kotlin.math.cos
+import com.example.util.StrokeCalligraphyEngine
+import com.example.util.StrokeCalligraphyEngine.drawCalligraphyStroke
+import com.example.util.StrokeCalligraphyEngine.drawLiveFingerStroke
+import kotlinx.coroutines.delay
 import kotlin.math.hypot
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
-private val GuideDashEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
+private val GenkouDashEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+private val DiagonalDashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 10f), 0f)
 
-private data class WritingCheckFeedback(
-    val isCorrect: Boolean,
-    val message: String,
-    val triggerId: Int
-)
+private enum class WritingPracticeMode(val labelId: String) {
+    GUIDED("Panduan"),
+    TRACE("Jiplak"),
+    QUIZ("Kuis Tulis")
+}
+
+private enum class AnimPlaybackMode {
+    NONE,
+    FULL_CHARACTER,
+    SINGLE_STROKE_HINT
+}
 
 /**
- * Interactive Japanese Kana Writing Studio (Cara Menulis Huruf Jepang).
- * Includes animated stroke-order playback, numbered start points, direction arrows,
- * interactive finger-tracing canvas, accuracy check with sound/animations, and 4 golden rules.
+ * Interactive Japanese Kakijun (筆順) Writing & Quiz Studio inspired by minnanihongo.id:
+ * - Smooth calligraphy spline rendering (Tome / Hane / Harai brush taper) with unified silhouette.
+ * - Real-time stroke-by-stroke validation & instant snap-to-sumi-ink on lift (zero clunky check button).
+ * - 3 practice modes: Panduan (guided arrow), Jiplak (silhouette trace), and Kuis Tulis (blank memory test).
+ * - Visual horizontal Kakijun step-by-step diagram cards (1 -> N) with tappable single-stroke replay.
  */
 @Composable
 fun KanaWritingStudio(
@@ -127,44 +138,114 @@ fun KanaWritingStudio(
 ) {
     val activeChar = if (showKatakana) selectedKana.katakana else selectedKana.hiragana
     val spec = remember(activeChar) { KanaStrokeBank.getSpecFor(activeChar) }
+    val smoothStrokes = remember(spec) {
+        spec.strokes.map { StrokeCalligraphyEngine.sampleSmoothCurve(it.points, samplesPerSegment = 14) }
+    }
     val currentIndex = remember(activeList, selectedKana) {
         activeList.indexOfFirst { it.id == selectedKana.id }.coerceAtLeast(0)
     }
 
-    var showGhostChar by remember { mutableStateOf(true) }
-    var showStrokeGuides by remember { mutableStateOf(true) }
-    var focusedStrokeIdx by remember(activeChar) { mutableIntStateOf(-1) } // -1 = all
-    var animPlaySeed by remember(activeChar) { mutableIntStateOf(1) }
-    var feedback by remember(activeChar) { mutableStateOf<WritingCheckFeedback?>(null) }
-    var wrongShakeCount by remember(activeChar) { mutableIntStateOf(0) }
+    var practiceMode by remember { mutableStateOf(WritingPracticeMode.GUIDED) }
+    var slowAnimSpeed by remember { mutableStateOf(false) }
     var practicedChars by remember { mutableStateOf(setOf<String>()) }
     var showGoldenRules by remember { mutableStateOf(false) }
 
-    // User-drawn strokes in normalized [0..1] coordinates
-    val userStrokes = remember(activeChar) { mutableStateListOf<List<Offset>>() }
-    var currentStroke by remember(activeChar) { mutableStateOf<List<Offset>>(emptyList()) }
+    // Real-time stroke-by-stroke progress state (resets per character)
+    var completedCount by remember(activeChar) { mutableIntStateOf(0) }
+    val strokeScores = remember(activeChar) { mutableStateListOf<Int>() }
+    var consecutiveMisses by remember(activeChar) { mutableIntStateOf(0) }
+    var currentFingerStroke by remember(activeChar) { mutableStateOf<List<Offset>>(emptyList()) }
+    var wrongFlashStroke by remember(activeChar) { mutableStateOf<List<Offset>>(emptyList()) }
+    var wrongShakeCount by remember(activeChar) { mutableIntStateOf(0) }
+    var statusMessage by remember(activeChar) { mutableStateOf<String?>(null) }
+    var statusIsError by remember(activeChar) { mutableStateOf(false) }
     var canvasPixelSize by remember { mutableStateOf(IntSize.Zero) }
 
-    // Animated progress across all strokes (0f .. strokeCount)
-    val animProgress = remember(activeChar, animPlaySeed, focusedStrokeIdx) { Animatable(0f) }
-    LaunchedEffect(activeChar, animPlaySeed, focusedStrokeIdx) {
+    // Animation playback state (full Kakijun demo OR single-stroke hint)
+    var animMode by remember(activeChar) { mutableStateOf(AnimPlaybackMode.FULL_CHARACTER) }
+    var animTargetStroke by remember(activeChar) { mutableIntStateOf(0) }
+    var animPlaySeed by remember(activeChar) { mutableIntStateOf(1) }
+
+    val animProgress = remember(activeChar, animPlaySeed, animMode, animTargetStroke) { Animatable(0f) }
+
+    LaunchedEffect(activeChar, animPlaySeed, animMode, animTargetStroke, slowAnimSpeed) {
         val total = spec.strokes.size.coerceAtLeast(1)
-        if (focusedStrokeIdx in spec.strokes.indices) {
-            animProgress.snapTo(focusedStrokeIdx.toFloat())
-            animProgress.animateTo(
-                targetValue = (focusedStrokeIdx + 1).toFloat(),
-                animationSpec = tween(durationMillis = 850, easing = LinearEasing)
-            )
-        } else {
-            animProgress.snapTo(0f)
-            animProgress.animateTo(
-                targetValue = total.toFloat(),
-                animationSpec = tween(durationMillis = total * 780, easing = LinearEasing)
-            )
+        val perStrokeMs = if (slowAnimSpeed) 1050 else 650
+        when (animMode) {
+            AnimPlaybackMode.NONE -> Unit
+            AnimPlaybackMode.FULL_CHARACTER -> {
+                animProgress.snapTo(0f)
+                animProgress.animateTo(
+                    targetValue = total.toFloat(),
+                    animationSpec = tween(durationMillis = total * perStrokeMs, easing = LinearEasing)
+                )
+                delay(320)
+                animMode = AnimPlaybackMode.NONE
+            }
+            AnimPlaybackMode.SINGLE_STROKE_HINT -> {
+                val target = animTargetStroke.coerceIn(0, (total - 1).coerceAtLeast(0))
+                animProgress.snapTo(target.toFloat())
+                animProgress.animateTo(
+                    targetValue = (target + 1).toFloat(),
+                    animationSpec = tween(durationMillis = perStrokeMs + 150, easing = LinearEasing)
+                )
+                delay(280)
+                animMode = AnimPlaybackMode.NONE
+            }
         }
     }
 
+    // Clear brief red error stroke automatically
+    LaunchedEffect(wrongFlashStroke) {
+        if (wrongFlashStroke.isNotEmpty()) {
+            delay(520)
+            wrongFlashStroke = emptyList()
+        }
+    }
+
+    // Continuous subtle pulse & directional flow for active stroke in Guided mode
+    val infiniteTransition = rememberInfiniteTransition(label = "kakijun_guide_flow")
+    val guideFlowProgress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "guide_flow"
+    )
+    val startPulse by infiniteTransition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.25f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "start_pulse"
+    )
+
     val shakeOffsetPx = rememberShakeOffsetPx(wrongShakeCount)
+    val totalStrokes = spec.strokes.size
+    val isCharCompleted = totalStrokes > 0 && completedCount >= totalStrokes
+    val averageAccuracy = remember(strokeScores.size) {
+        if (strokeScores.isEmpty()) 0 else strokeScores.average().roundToInt()
+    }
+
+    fun resetCurrentCharacter(replayAnim: Boolean = false) {
+        completedCount = 0
+        strokeScores.clear()
+        consecutiveMisses = 0
+        currentFingerStroke = emptyList()
+        wrongFlashStroke = emptyList()
+        statusMessage = null
+        statusIsError = false
+        if (replayAnim) {
+            animMode = AnimPlaybackMode.FULL_CHARACTER
+            animPlaySeed += 1
+        } else {
+            animMode = AnimPlaybackMode.NONE
+        }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -173,8 +254,8 @@ fun KanaWritingStudio(
             .fillMaxSize()
             .testTag("kana_writing_studio")
     ) {
-        // Top navigation & mode bar
-        item {
+        // 1. Top bar: Back to Chart + Hiragana/Katakana switch
+        item(key = "writing_top_bar") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -219,8 +300,8 @@ fun KanaWritingStudio(
             }
         }
 
-        // Quick Kana Strip for seamless switching
-        item {
+        // 2. Quick Kana Picker Strip with mastery checkmarks
+        item(key = "writing_kana_strip") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(activeList) { _, item ->
                     val glyph = if (showKatakana) item.katakana else item.hiragana
@@ -239,31 +320,52 @@ fun KanaWritingStudio(
                             color = if (isPracticed && !isSelected) MatchaGreen else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
                         ),
                         modifier = Modifier
-                            .size(width = 48.dp, height = 52.dp)
+                            .size(width = 48.dp, height = 54.dp)
                             .clickable {
                                 onSelectKana(item)
                                 onSpeakJapanese(item.hiragana, false)
                             }
                             .testTag("writing_pick_${item.romaji}")
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(text = glyph, fontSize = if (glyph.length > 1) 14.sp else 19.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = item.romaji,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily, fontSize = 9.sp),
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-                            )
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Text(
+                                    text = glyph,
+                                    fontSize = if (glyph.length > 1) 14.sp else 19.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = item.romaji,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = MonoFontFamily,
+                                        fontSize = 9.sp
+                                    ),
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (isPracticed && !isSelected) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = "Sudah dikuasai",
+                                    tint = MatchaGreen,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(2.dp)
+                                        .size(12.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Main Character Info + Interactive Genkouyoushi Canvas
-        item {
+        // 3. Main Kakijun Calligraphy & Real-Time Quiz Card
+        item(key = "writing_main_card") {
             SketchCard(
                 cornerRadius = 16.dp,
                 shadowOffset = 3.5.dp,
@@ -276,7 +378,7 @@ fun KanaWritingStudio(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Header row: Character label + stroke count + audio
+                    // Header: Big Kana + Romaji + Stroke progress pill + Audio
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -292,9 +394,21 @@ fun KanaWritingStudio(
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                                 )
                                 LevelBadge(
-                                    text = "${spec.strokes.size} Goresan",
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    text = if (isCharCompleted) {
+                                        "✓ Selesai ($averageAccuracy%)"
+                                    } else {
+                                        "Goresan $completedCount/$totalStrokes"
+                                    },
+                                    containerColor = if (isCharCompleted) {
+                                        MatchaGreen.copy(alpha = 0.18f)
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    },
+                                    contentColor = if (isCharCompleted) {
+                                        MatchaGreen
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    }
                                 )
                             }
                             Text(
@@ -320,50 +434,76 @@ fun KanaWritingStudio(
                         }
                     }
 
-                    Text(
-                        text = spec.overallTipId,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    // 3 Practice Modes: Panduan / Jiplak / Kuis Tulis (like minnanihongo.id)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        WritingPracticeMode.entries.forEach { mode ->
+                            val selected = practiceMode == mode
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    practiceMode = mode
+                                    resetCurrentCharacter(replayAnim = mode == WritingPracticeMode.GUIDED)
+                                },
+                                label = {
+                                    Text(
+                                        text = mode.labelId,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("writing_practice_${mode.name.lowercase()}")
+                            )
+                        }
+                    }
 
-                    // Interactive Genkouyoushi Tracing Square
+                    // Interactive Calligraphy Genkouyoushi Canvas (Unified smooth brush geometry)
                     val outlineColor = MaterialTheme.colorScheme.outline
                     val inkColor = MaterialTheme.colorScheme.onSurface
-                    val guideColor = ToriiVermilion
-                    val activeAccent = MaterialTheme.colorScheme.primary
+                    val surfacePaper = MaterialTheme.colorScheme.surface
+                    val silhouetteColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f)
+                    val activeStrokeIdx = completedCount.coerceAtMost((totalStrokes - 1).coerceAtLeast(0))
 
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .offset { IntOffset(shakeOffsetPx.roundToInt(), 0) }
                             .fillMaxWidth()
-                            .widthIn(max = 280.dp)
+                            .widthIn(max = 296.dp)
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                            .background(surfacePaper)
                             .onSizeChanged { canvasPixelSize = it }
                     ) {
-                        // Ghost watermark character behind strokes
-                        if (showGhostChar) {
-                            Text(
-                                text = activeChar,
-                                fontSize = if (activeChar.length > 1) 120.sp else 188.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-
-                        // Stroke-order animation + user finger tracing canvas
                         Canvas(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("kana_drawing_canvas")
-                                .pointerInput(activeChar) {
+                                .pointerInput(activeChar, practiceMode) {
                                     awaitEachGesture {
                                         val down = awaitFirstDown(requireUnconsumed = false)
                                         down.consume()
+                                        if (completedCount >= spec.strokes.size) {
+                                            return@awaitEachGesture
+                                        }
+                                        // Stop demo animation immediately when user begins writing
+                                        if (animMode != AnimPlaybackMode.NONE) {
+                                            animMode = AnimPlaybackMode.NONE
+                                        }
                                         val w = size.width.toFloat().coerceAtLeast(1f)
                                         val h = size.height.toFloat().coerceAtLeast(1f)
                                         val startPt = Offset(
@@ -371,8 +511,8 @@ fun KanaWritingStudio(
                                             (down.position.y / h).coerceIn(0f, 1f)
                                         )
                                         val activePts = mutableListOf(startPt)
-                                        currentStroke = activePts.toList()
-                                        feedback = null
+                                        currentFingerStroke = activePts.toList()
+                                        wrongFlashStroke = emptyList()
 
                                         drag(down.id) { change ->
                                             change.consume()
@@ -381,177 +521,284 @@ fun KanaWritingStudio(
                                                 (change.position.y / h).coerceIn(0f, 1f)
                                             )
                                             val last = activePts.lastOrNull()
-                                            if (last == null || hypot((pt.x - last.x).toDouble(), (pt.y - last.y).toDouble()) > 0.008) {
+                                            if (last == null || hypot((pt.x - last.x).toDouble(), (pt.y - last.y).toDouble()) > 0.006) {
                                                 activePts.add(pt)
-                                                currentStroke = activePts.toList()
+                                                currentFingerStroke = activePts.toList()
                                             }
                                         }
 
-                                        if (activePts.size >= 2) {
-                                            userStrokes.add(activePts.toList())
-                                            onPlayStrokeChime()
+                                        val drawn = activePts.toList()
+                                        currentFingerStroke = emptyList()
+
+                                        val expectedIdx = completedCount
+                                        if (drawn.size >= 2 && expectedIdx in spec.strokes.indices) {
+                                            val eval = StrokeCalligraphyEngine.evaluateSingleStroke(
+                                                userStroke = drawn,
+                                                guide = spec.strokes[expectedIdx],
+                                                strokeNumber = expectedIdx + 1
+                                            )
+                                            if (eval.isMatch) {
+                                                completedCount = expectedIdx + 1
+                                                strokeScores.add(eval.scorePercent)
+                                                consecutiveMisses = 0
+                                                statusIsError = false
+                                                if (completedCount >= spec.strokes.size) {
+                                                    val avg = strokeScores.average().roundToInt()
+                                                    statusMessage = "Sempurna! Huruf $activeChar selesai dengan akurasi $avg%."
+                                                    practicedChars = practicedChars + activeChar
+                                                    onPlayCorrect(practicedChars.size.coerceAtMost(5))
+                                                    onSpeakJapanese(selectedKana.hiragana, false)
+                                                } else {
+                                                    statusMessage = "${eval.feedbackId} Lanjut ke goresan ${completedCount + 1}."
+                                                    onPlayStrokeChime()
+                                                }
+                                            } else {
+                                                wrongFlashStroke = drawn
+                                                wrongShakeCount += 1
+                                                consecutiveMisses += 1
+                                                statusIsError = true
+                                                statusMessage = eval.feedbackId
+                                                onPlayWrong()
+                                                // Auto-play single-stroke brush hint after 2 misses (just like minnanihongo.id)
+                                                if (consecutiveMisses >= 2) {
+                                                    animTargetStroke = expectedIdx
+                                                    animMode = AnimPlaybackMode.SINGLE_STROKE_HINT
+                                                    animPlaySeed += 1
+                                                }
+                                            }
                                         }
-                                        currentStroke = emptyList()
                                     }
                                 }
                         ) {
                             val w = size.width
                             val h = size.height
+                            val brushWidth = (w * 0.072f).coerceIn(14f, 26f)
 
-                            // 1. Traditional Genkouyoushi 4-quadrant crosshairs + outer frame
-                            drawLine(
-                                color = outlineColor.copy(alpha = 0.30f),
-                                start = Offset(w / 2f, 0f),
-                                end = Offset(w / 2f, h),
-                                strokeWidth = 1.2.dp.toPx(),
-                                pathEffect = GuideDashEffect
-                            )
-                            drawLine(
-                                color = outlineColor.copy(alpha = 0.30f),
-                                start = Offset(0f, h / 2f),
-                                end = Offset(w, h / 2f),
-                                strokeWidth = 1.2.dp.toPx(),
-                                pathEffect = GuideDashEffect
-                            )
-                            drawRect(
-                                color = outlineColor.copy(alpha = 0.7f),
-                                style = Stroke(width = 2.dp.toPx())
-                            )
+                            // 1. Authentic Japanese Genkouyoushi square grid (crosshairs + subtle diagonals)
+                            drawGenkouyoushiGrid(outlineColor)
 
-                            // 2. Animated stroke-order guide paths & start badges
-                            if (showStrokeGuides) {
-                                val progress = animProgress.value
-                                spec.strokes.forEachIndexed { idx, strokeGuide ->
-                                    val isFocused = focusedStrokeIdx == -1 || focusedStrokeIdx == idx
-                                    val strokeProgress = (progress - idx.toFloat()).coerceIn(0f, 1f)
-                                    val baseAlpha = if (isFocused) 0.25f else 0.09f
-
-                                    // Faint full guide line
-                                    drawNormalizedPolyline(
-                                        points = strokeGuide.points,
+                            // 2. Unified Calligraphy Silhouette (exact 1:1 alignment with stroke paths!)
+                            val showSilhouette = practiceMode != WritingPracticeMode.QUIZ || animMode == AnimPlaybackMode.FULL_CHARACTER
+                            if (showSilhouette) {
+                                smoothStrokes.forEachIndexed { idx, pts ->
+                                    drawCalligraphyStroke(
+                                        smoothNormPoints = pts,
                                         fraction = 1f,
-                                        color = guideColor.copy(alpha = baseAlpha),
-                                        strokeWidthPx = 4.dp.toPx()
+                                        color = silhouetteColor,
+                                        baseWidthPx = brushWidth,
+                                        endingStyle = spec.strokes[idx].endingStyle
                                     )
+                                }
+                            }
 
-                                    // Animated active guide stroke
-                                    if (isFocused && strokeProgress > 0f) {
-                                        val tip = drawNormalizedPolyline(
-                                            points = strokeGuide.points,
-                                            fraction = strokeProgress,
-                                            color = if (focusedStrokeIdx == idx) activeAccent else guideColor.copy(alpha = 0.85f),
-                                            strokeWidthPx = 6.dp.toPx(),
-                                            drawArrowAtTip = strokeProgress > 0.15f
+                            // 3. Completed user strokes snapped to crisp sumi-ink calligraphy!
+                            if (animMode != AnimPlaybackMode.FULL_CHARACTER) {
+                                for (idx in 0 until completedCount.coerceAtMost(smoothStrokes.size)) {
+                                    drawCalligraphyStroke(
+                                        smoothNormPoints = smoothStrokes[idx],
+                                        fraction = 1f,
+                                        color = if (isCharCompleted) MatchaGreen else inkColor,
+                                        baseWidthPx = brushWidth,
+                                        endingStyle = spec.strokes[idx].endingStyle
+                                    )
+                                }
+                            }
+
+                            // 4. Active stroke live guided animation (Panduan mode) OR Hint / Full Demo playback
+                            when (animMode) {
+                                AnimPlaybackMode.FULL_CHARACTER -> {
+                                    val prog = animProgress.value
+                                    smoothStrokes.forEachIndexed { idx, pts ->
+                                        val frac = (prog - idx.toFloat()).coerceIn(0f, 1f)
+                                        if (frac > 0f) {
+                                            val isCurrent = frac < 0.999f
+                                            val tip = drawCalligraphyStroke(
+                                                smoothNormPoints = pts,
+                                                fraction = frac,
+                                                color = if (isCurrent) ToriiVermilion else inkColor,
+                                                baseWidthPx = brushWidth,
+                                                endingStyle = spec.strokes[idx].endingStyle,
+                                                drawArrowAtTip = isCurrent && frac > 0.10f
+                                            )
+                                            if (isCurrent && tip != null) {
+                                                drawCircle(
+                                                    color = KintsugiGold,
+                                                    radius = brushWidth * 0.42f,
+                                                    center = tip
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                AnimPlaybackMode.SINGLE_STROKE_HINT -> {
+                                    val idx = animTargetStroke.coerceIn(0, (smoothStrokes.lastIndex).coerceAtLeast(0))
+                                    val frac = (animProgress.value - idx.toFloat()).coerceIn(0f, 1f)
+                                    if (idx in smoothStrokes.indices && frac > 0f) {
+                                        val tip = drawCalligraphyStroke(
+                                            smoothNormPoints = smoothStrokes[idx],
+                                            fraction = frac,
+                                            color = ToriiVermilion.copy(alpha = 0.92f),
+                                            baseWidthPx = brushWidth * 0.92f,
+                                            endingStyle = spec.strokes[idx].endingStyle,
+                                            drawArrowAtTip = frac > 0.12f
                                         )
-                                        if (strokeProgress < 0.99f && tip != null) {
+                                        if (tip != null && frac < 0.99f) {
                                             drawCircle(
                                                 color = KintsugiGold,
-                                                radius = 6.5.dp.toPx(),
+                                                radius = brushWidth * 0.40f,
                                                 center = tip
                                             )
                                         }
                                     }
-
-                                    // Start dot marker
-                                    val startNorm = strokeGuide.points.firstOrNull()
-                                    if (startNorm != null && isFocused) {
-                                        val startPx = Offset(startNorm.first * w, startNorm.second * h)
-                                        drawCircle(
-                                            color = if (idx == userStrokes.size) MatchaGreen else guideColor,
-                                            radius = 7.dp.toPx(),
-                                            center = startPx
-                                        )
-                                        drawCircle(
-                                            color = Color.White,
-                                            radius = 3.dp.toPx(),
-                                            center = startPx
-                                        )
-                                    }
                                 }
-                            }
 
-                            // 3. User-drawn freehand sumi brush strokes
-                            userStrokes.forEach { pts ->
-                                drawUserStroke(pts, inkColor, 11.dp.toPx())
-                            }
-                            if (currentStroke.size >= 2) {
-                                drawUserStroke(currentStroke, inkColor.copy(alpha = 0.88f), 11.dp.toPx())
-                            }
-                        }
-
-                        // Stroke number overlay labels at start points (clean crisp Compose text)
-                        if (showStrokeGuides && canvasPixelSize.width > 0) {
-                            spec.strokes.forEachIndexed { idx, strokeGuide ->
-                                val isFocused = focusedStrokeIdx == -1 || focusedStrokeIdx == idx
-                                val startNorm = strokeGuide.points.firstOrNull()
-                                if (isFocused && startNorm != null) {
-                                    val xPx = (startNorm.first * canvasPixelSize.width).roundToInt() - 18
-                                    val yPx = (startNorm.second * canvasPixelSize.height).roundToInt() - 34
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (idx == userStrokes.size) MatchaGreen else ToriiVermilion,
-                                        modifier = Modifier
-                                            .align(Alignment.TopStart)
-                                            .offset {
-                                                IntOffset(
-                                                    xPx.coerceIn(4, (canvasPixelSize.width - 42).coerceAtLeast(4)),
-                                                    yPx.coerceIn(4, (canvasPixelSize.height - 42).coerceAtLeast(4))
-                                                )
-                                            }
-                                            .size(20.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = "${idx + 1}",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontFamily = MonoFontFamily,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                color = Color.White
+                                AnimPlaybackMode.NONE -> {
+                                    // In Guided mode, show gentle flowing vermilion arrow along ONLY the next stroke
+                                    if (practiceMode == WritingPracticeMode.GUIDED && !isCharCompleted && activeStrokeIdx in smoothStrokes.indices) {
+                                        val pts = smoothStrokes[activeStrokeIdx]
+                                        // Faint guide rail for next stroke
+                                        drawCalligraphyStroke(
+                                            smoothNormPoints = pts,
+                                            fraction = 1f,
+                                            color = ToriiVermilion.copy(alpha = 0.22f),
+                                            baseWidthPx = brushWidth * 0.65f,
+                                            endingStyle = spec.strokes[activeStrokeIdx].endingStyle
+                                        )
+                                        // Animated flowing brush direction indicator
+                                        drawCalligraphyStroke(
+                                            smoothNormPoints = pts,
+                                            fraction = guideFlowProgress,
+                                            color = ToriiVermilion.copy(alpha = 0.78f),
+                                            baseWidthPx = brushWidth * 0.36f,
+                                            endingStyle = spec.strokes[activeStrokeIdx].endingStyle,
+                                            drawArrowAtTip = guideFlowProgress > 0.15f
+                                        )
+                                        // Pulsing start ring at stroke origin
+                                        val startNorm = pts.firstOrNull()
+                                        if (startNorm != null) {
+                                            val startPx = Offset(startNorm.x * w, startNorm.y * h)
+                                            drawCircle(
+                                                color = ToriiVermilion.copy(alpha = 0.22f),
+                                                radius = 16.dp.toPx() * startPulse,
+                                                center = startPx
                                             )
                                         }
                                     }
                                 }
                             }
+
+                            // 5. Brief red flash for an incorrect stroke
+                            if (wrongFlashStroke.size >= 2) {
+                                drawLiveFingerStroke(
+                                    normalizedPoints = wrongFlashStroke,
+                                    color = ToriiVermilion.copy(alpha = 0.72f),
+                                    strokeWidthPx = brushWidth * 0.85f
+                                )
+                            }
+
+                            // 6. Live sumi ink while user's finger is drawing
+                            if (currentFingerStroke.size >= 2) {
+                                drawLiveFingerStroke(
+                                    normalizedPoints = currentFingerStroke,
+                                    color = inkColor.copy(alpha = 0.92f),
+                                    strokeWidthPx = brushWidth * 0.90f
+                                )
+                            }
+                        }
+
+                        // Clean single active stroke start number badge (only when drawing in Panduan mode)
+                        if (practiceMode == WritingPracticeMode.GUIDED &&
+                            animMode == AnimPlaybackMode.NONE &&
+                            !isCharCompleted &&
+                            canvasPixelSize.width > 0 &&
+                            activeStrokeIdx in smoothStrokes.indices
+                        ) {
+                            val startNorm = smoothStrokes[activeStrokeIdx].firstOrNull()
+                            if (startNorm != null) {
+                                val badgeSizePx = 24.dp
+                                val xPx = (startNorm.x * canvasPixelSize.width).roundToInt() - 30
+                                val yPx = (startNorm.y * canvasPixelSize.height).roundToInt() - 30
+                                Surface(
+                                    shape = CircleShape,
+                                    color = ToriiVermilion,
+                                    shadowElevation = 2.dp,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .offset {
+                                            IntOffset(
+                                                xPx.coerceIn(6, (canvasPixelSize.width - 68).coerceAtLeast(6)),
+                                                yPx.coerceIn(6, (canvasPixelSize.height - 68).coerceAtLeast(6))
+                                            )
+                                        }
+                                        .size(badgeSizePx)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "${activeStrokeIdx + 1}",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = MonoFontFamily,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    // Live status strip
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    // Active Coaching / Status Strip
+                    val activeTip = if (!isCharCompleted && activeStrokeIdx in spec.strokes.indices) {
+                        "Goresan ${activeStrokeIdx + 1}: ${spec.strokes[activeStrokeIdx].tipId}"
+                    } else {
+                        spec.overallTipId
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = when {
+                            isCharCompleted -> MatchaGreen.copy(alpha = 0.14f)
+                            statusIsError -> ToriiVermilion.copy(alpha = 0.12f)
+                            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                        },
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = when {
+                                isCharCompleted -> MatchaGreen.copy(alpha = 0.5f)
+                                statusIsError -> ToriiVermilion.copy(alpha = 0.55f)
+                                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                            }
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Goresan Anda: ${userStrokes.size} / ${spec.strokes.size}",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = MonoFontFamily,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = if (userStrokes.size == spec.strokes.size) MatchaGreen else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Gambar dengan jari di kotak atas",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = statusMessage ?: activeTip,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (isCharCompleted || statusIsError) FontWeight.SemiBold else FontWeight.Normal,
+                            color = when {
+                                isCharCompleted -> MatchaGreen
+                                statusIsError -> ToriiVermilion
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                         )
                     }
 
-                    // Primary Canvas Controls
+                    // Primary Canvas Controls (Animasi, Kecepatan, Petunjuk, Ulangi)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
                             onClick = {
-                                focusedStrokeIdx = -1
-                                showStrokeGuides = true
+                                animMode = AnimPlaybackMode.FULL_CHARACTER
                                 animPlaySeed += 1
                             },
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
@@ -561,98 +808,74 @@ fun KanaWritingStudio(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Animasi", style = MaterialTheme.typography.labelMedium)
                         }
+
                         OutlinedButton(
                             onClick = {
-                                if (userStrokes.isNotEmpty()) {
-                                    userStrokes.removeAt(userStrokes.lastIndex)
-                                    feedback = null
-                                }
+                                slowAnimSpeed = !slowAnimSpeed
+                                animMode = AnimPlaybackMode.FULL_CHARACTER
+                                animPlaySeed += 1
                             },
-                            enabled = userStrokes.isNotEmpty(),
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            border = BorderStroke(
+                                1.2.dp,
+                                if (slowAnimSpeed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .height(44.dp)
-                                .testTag("writing_undo_btn")
+                                .testTag("writing_speed_btn")
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo goresan", modifier = Modifier.size(17.dp))
+                            Icon(
+                                Icons.Outlined.SlowMotionVideo,
+                                contentDescription = "Kecepatan animasi",
+                                tint = if (slowAnimSpeed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (slowAnimSpeed) "0.6x" else "1x",
+                                style = MaterialTheme.typography.labelMedium
+                            )
                         }
+
                         OutlinedButton(
                             onClick = {
-                                userStrokes.clear()
-                                currentStroke = emptyList()
-                                feedback = null
+                                animTargetStroke = activeStrokeIdx
+                                animMode = AnimPlaybackMode.SINGLE_STROKE_HINT
+                                animPlaySeed += 1
                             },
-                            enabled = userStrokes.isNotEmpty(),
+                            enabled = !isCharCompleted,
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .testTag("writing_hint_btn")
+                        ) {
+                            Icon(Icons.Outlined.TipsAndUpdates, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Petunjuk", style = MaterialTheme.typography.labelMedium)
+                        }
+
+                        OutlinedButton(
+                            onClick = { resetCurrentCharacter(replayAnim = false) },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .height(44.dp)
                                 .testTag("writing_clear_btn")
                         ) {
-                            Icon(Icons.Filled.CleaningServices, contentDescription = "Hapus kanvas", modifier = Modifier.size(17.dp))
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                showGhostChar = !showGhostChar
-                                showStrokeGuides = showGhostChar
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .height(44.dp)
-                                .testTag("writing_toggle_guide_btn")
-                        ) {
-                            Icon(
-                                imageVector = if (showGhostChar) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                                contentDescription = "Tampilkan/sembunyikan panduan",
-                                modifier = Modifier.size(17.dp)
-                            )
+                            Icon(Icons.Filled.Refresh, contentDescription = "Ulangi huruf", modifier = Modifier.size(18.dp))
                         }
                     }
 
-                    // Evaluate Writing Button + Prev/Next
+                    // Bottom Action Row: Previous / Next Character (highlights green when completed!)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            onClick = {
-                                val result = evaluateUserDrawing(userStrokes.toList(), spec)
-                                val nextTrigger = (feedback?.triggerId ?: 0) + 1
-                                feedback = WritingCheckFeedback(
-                                    isCorrect = result.first,
-                                    message = result.second,
-                                    triggerId = nextTrigger
-                                )
-                                if (result.first) {
-                                    practicedChars = practicedChars + activeChar
-                                    onPlayCorrect(practicedChars.size.coerceAtMost(5))
-                                } else {
-                                    wrongShakeCount += 1
-                                    onPlayWrong()
-                                }
-                            },
-                            enabled = userStrokes.isNotEmpty(),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MatchaGreen,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .testTag("writing_check_btn")
-                        ) {
-                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Cek Tulisan", fontWeight = FontWeight.Bold)
-                        }
-
                         OutlinedButton(
                             onClick = {
                                 val prevIdx = if (currentIndex > 0) currentIndex - 1 else activeList.lastIndex
@@ -660,41 +883,45 @@ fun KanaWritingStudio(
                             },
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                            modifier = Modifier.height(46.dp)
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Huruf sebelumnya", modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Sebelumnya", style = MaterialTheme.typography.labelMedium)
                         }
 
-                        OutlinedButton(
+                        Button(
                             onClick = {
                                 val nextIdx = (currentIndex + 1) % activeList.size.coerceAtLeast(1)
                                 onSelectKana(activeList[nextIdx])
                             },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isCharCompleted) MatchaGreen else MaterialTheme.colorScheme.primary,
+                                contentColor = Color.White
+                            ),
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
                             modifier = Modifier
+                                .weight(1.2f)
                                 .height(46.dp)
                                 .testTag("writing_next_char_btn")
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Huruf berikutnya", modifier = Modifier.size(18.dp))
+                            Text(
+                                text = if (isCharCompleted) "Lanjut Huruf Berikutnya" else "Huruf Berikutnya",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(17.dp))
                         }
                     }
-
-                    // Animated feedback banner
-                    AnswerFeedbackBanner(
-                        visible = feedback != null,
-                        isCorrect = feedback?.isCorrect == true,
-                        explanation = feedback?.message.orEmpty(),
-                        triggerKey = feedback?.triggerId ?: 0
-                    )
                 }
             }
         }
 
-        // Step-by-step Stroke Breakdown Card
-        item {
+        // 4. Signature Visual Kakijun Step-by-Step Mini Diagrams (like minnanihongo.id)
+        item(key = "writing_kakijun_strip") {
             SketchCard(
                 cornerRadius = 14.dp,
                 shadowOffset = 3.dp,
@@ -712,73 +939,141 @@ fun KanaWritingStudio(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Urutan Goresan ($activeChar)",
+                            text = "Diagram Urutan Goresan (筆順) • $activeChar",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Ketuk nomor untuk fokus",
+                            text = "Ketuk kotak untuk putar",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
-                    spec.strokes.forEachIndexed { idx, strokeGuide ->
-                        val isSelectedStep = focusedStrokeIdx == idx
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isSelectedStep) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                            },
-                            border = BorderStroke(
-                                width = if (isSelectedStep) 1.4.dp else 1.dp,
-                                color = if (isSelectedStep) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showStrokeGuides = true
-                                    focusedStrokeIdx = if (focusedStrokeIdx == idx) -1 else idx
-                                    animPlaySeed += 1
-                                }
-                                .testTag("writing_step_${idx + 1}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    val activeStepIndex = completedCount.coerceAtMost((totalStrokes - 1).coerceAtLeast(0))
+                    val inkColor = MaterialTheme.colorScheme.onSurface
+                    val outlineColor = MaterialTheme.colorScheme.outline
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        itemsIndexed(spec.strokes) { idx, strokeGuide ->
+                            val isDoneStep = idx < completedCount
+                            val isCurrentStep = idx == activeStepIndex && !isCharCompleted
+                            val borderColor = when {
+                                isCurrentStep -> ToriiVermilion
+                                isDoneStep -> MatchaGreen
+                                else -> outlineColor.copy(alpha = 0.45f)
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .width(86.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        animTargetStroke = idx
+                                        animMode = AnimPlaybackMode.SINGLE_STROKE_HINT
+                                        animPlaySeed += 1
+                                    }
+                                    .testTag("writing_step_${idx + 1}")
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (isSelectedStep) MaterialTheme.colorScheme.primary else ToriiVermilion,
-                                    modifier = Modifier.size(26.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(82.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surface)
+                                        .border(
+                                            width = if (isCurrentStep) 2.dp else 1.2.dp,
+                                            color = borderColor,
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        drawGenkouyoushiGrid(outlineColor, drawOuterRect = false)
+                                        val miniWidth = (size.width * 0.085f).coerceIn(5.5f, 9f)
+                                        // Previous strokes in dark ink
+                                        for (p in 0 until idx) {
+                                            drawCalligraphyStroke(
+                                                smoothNormPoints = smoothStrokes[p],
+                                                fraction = 1f,
+                                                color = inkColor.copy(alpha = 0.82f),
+                                                baseWidthPx = miniWidth,
+                                                endingStyle = spec.strokes[p].endingStyle
+                                            )
+                                        }
+                                        // Highlighted step stroke in Vermilion with arrow & start dot
+                                        drawCalligraphyStroke(
+                                            smoothNormPoints = smoothStrokes[idx],
+                                            fraction = 1f,
+                                            color = ToriiVermilion,
+                                            baseWidthPx = miniWidth * 1.08f,
+                                            endingStyle = strokeGuide.endingStyle,
+                                            drawArrowAtTip = true
+                                        )
+                                        smoothStrokes[idx].firstOrNull()?.let { st ->
+                                            drawCircle(
+                                                color = ToriiVermilion,
+                                                radius = 4.dp.toPx(),
+                                                center = Offset(st.x * size.width, st.y * size.height)
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(bottomEnd = 6.dp),
+                                        color = if (isDoneStep) MatchaGreen else ToriiVermilion,
+                                        modifier = Modifier.align(Alignment.TopStart)
+                                    ) {
                                         Text(
                                             text = "${idx + 1}",
-                                            style = MaterialTheme.typography.labelMedium.copy(
+                                            style = MaterialTheme.typography.labelSmall.copy(
                                                 fontFamily = MonoFontFamily,
+                                                fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold
                                             ),
-                                            color = Color.White
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                         )
                                     }
                                 }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = strokeGuide.tipId,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Akhiran: ${strokeGuide.endingStyle}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
+                                Text(
+                                    text = strokeGuide.endingStyle.substringBefore(" "),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = if (isCurrentStep) ToriiVermilion else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (isCurrentStep) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    // Selected / Active Stroke Technique Tip
+                    val inspectedIdx = if (animMode == AnimPlaybackMode.SINGLE_STROKE_HINT) {
+                        animTargetStroke.coerceIn(0, (spec.strokes.lastIndex).coerceAtLeast(0))
+                    } else {
+                        activeStepIndex
+                    }
+                    if (inspectedIdx in spec.strokes.indices) {
+                        val guide = spec.strokes[inspectedIdx]
+                        SketchDivider()
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            LevelBadge(
+                                text = "Goresan ${inspectedIdx + 1}",
+                                containerColor = ToriiVermilion.copy(alpha = 0.14f),
+                                contentColor = ToriiVermilion
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = guide.tipId,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "Teknik akhiran: ${guide.endingStyle}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                     }
@@ -786,8 +1081,8 @@ fun KanaWritingStudio(
             }
         }
 
-        // 4 Golden Rules of Writing Japanese Characters
-        item {
+        // 5. Collapsible 4 Golden Rules of Japanese Writing
+        item(key = "writing_golden_rules") {
             SketchCard(
                 cornerRadius = 14.dp,
                 shadowOffset = 2.5.dp,
@@ -829,25 +1124,31 @@ fun KanaWritingStudio(
                         )
                     }
 
-                    if (showGoldenRules) {
-                        SketchDivider()
-                        KanaStrokeBank.goldenRules.forEach { rule ->
-                            Row(
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                LevelBadge(text = "${rule.number}")
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = rule.title,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = rule.detail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                    AnimatedVisibility(
+                        visible = showGoldenRules,
+                        enter = fadeIn(),
+                        exit = fadeOut()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SketchDivider()
+                            KanaStrokeBank.goldenRules.forEach { rule ->
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    LevelBadge(text = "${rule.number}")
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = rule.title,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = rule.detail,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -858,142 +1159,46 @@ fun KanaWritingStudio(
     }
 }
 
-private fun DrawScope.drawNormalizedPolyline(
-    points: List<Pair<Float, Float>>,
-    fraction: Float,
-    color: Color,
-    strokeWidthPx: Float,
-    drawArrowAtTip: Boolean = false
-): Offset? {
-    if (points.size < 2 || fraction <= 0f) return null
-    val scaled = points.map { (x, y) -> Offset(x * size.width, y * size.height) }
-
-    val segmentLengths = FloatArray(scaled.size - 1)
-    var totalLen = 0f
-    for (i in 0 until scaled.size - 1) {
-        val len = hypot((scaled[i + 1].x - scaled[i].x).toDouble(), (scaled[i + 1].y - scaled[i].y).toDouble()).toFloat()
-        segmentLengths[i] = len
-        totalLen += len
-    }
-    if (totalLen <= 0.01f) return scaled.first()
-
-    val targetLen = totalLen * fraction.coerceIn(0f, 1f)
-    val path = Path().apply { moveTo(scaled[0].x, scaled[0].y) }
-    var accumulated = 0f
-    var tip = scaled[0]
-    var prevForAngle = scaled[0]
-
-    for (i in 0 until scaled.size - 1) {
-        val segLen = segmentLengths[i]
-        val start = scaled[i]
-        val end = scaled[i + 1]
-        if (accumulated + segLen >= targetLen) {
-            val remain = (targetLen - accumulated).coerceAtLeast(0f)
-            val t = if (segLen > 0f) (remain / segLen).coerceIn(0f, 1f) else 0f
-            tip = Offset(start.x + (end.x - start.x) * t, start.y + (end.y - start.y) * t)
-            prevForAngle = start
-            path.lineTo(tip.x, tip.y)
-            break
-        } else {
-            path.lineTo(end.x, end.y)
-            prevForAngle = start
-            tip = end
-            accumulated += segLen
-        }
-    }
-
-    drawPath(
-        path = path,
-        color = color,
-        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    )
-
-    if (drawArrowAtTip && hypot((tip.x - prevForAngle.x).toDouble(), (tip.y - prevForAngle.y).toDouble()) > 6.0) {
-        val angle = atan2((tip.y - prevForAngle.y).toDouble(), (tip.x - prevForAngle.x).toDouble())
-        val arrowLen = 11.dp.toPx()
-        val spread = 0.52
-        val wing1 = Offset(
-            tip.x - (arrowLen * cos(angle - spread)).toFloat(),
-            tip.y - (arrowLen * sin(angle - spread)).toFloat()
-        )
-        val wing2 = Offset(
-            tip.x - (arrowLen * cos(angle + spread)).toFloat(),
-            tip.y - (arrowLen * sin(angle + spread)).toFloat()
-        )
-        drawLine(color = color, start = tip, end = wing1, strokeWidth = strokeWidthPx * 0.72f, cap = StrokeCap.Round)
-        drawLine(color = color, start = tip, end = wing2, strokeWidth = strokeWidthPx * 0.72f, cap = StrokeCap.Round)
-    }
-
-    return tip
-}
-
-private fun DrawScope.drawUserStroke(
-    normalizedPoints: List<Offset>,
-    color: Color,
-    strokeWidthPx: Float
+private fun DrawScope.drawGenkouyoushiGrid(
+    outlineColor: Color,
+    drawOuterRect: Boolean = true
 ) {
-    if (normalizedPoints.size < 2) return
-    val path = Path()
-    val first = Offset(normalizedPoints[0].x * size.width, normalizedPoints[0].y * size.height)
-    path.moveTo(first.x, first.y)
-    for (i in 1 until normalizedPoints.size) {
-        val prev = Offset(normalizedPoints[i - 1].x * size.width, normalizedPoints[i - 1].y * size.height)
-        val curr = Offset(normalizedPoints[i].x * size.width, normalizedPoints[i].y * size.height)
-        val midX = (prev.x + curr.x) / 2f
-        val midY = (prev.y + curr.y) / 2f
-        path.quadraticTo(prev.x, prev.y, midX, midY)
-    }
-    val last = Offset(normalizedPoints.last().x * size.width, normalizedPoints.last().y * size.height)
-    path.lineTo(last.x, last.y)
-
-    drawPath(
-        path = path,
-        color = color,
-        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val w = size.width
+    val h = size.height
+    // Subtle diagonals (traditional Japanese writing square guide)
+    drawLine(
+        color = outlineColor.copy(alpha = 0.10f),
+        start = Offset(0f, 0f),
+        end = Offset(w, h),
+        strokeWidth = 1.dp.toPx(),
+        pathEffect = DiagonalDashEffect
     )
-}
-
-/**
- * Evaluates user's freehand strokes against the official stroke guide.
- * Checks stroke count first, then verifies that each drawn stroke starts/ends reasonably near
- * the guide stroke path so beginners receive fair, motivating, and constructive coaching.
- */
-private fun evaluateUserDrawing(
-    userStrokes: List<List<Offset>>,
-    spec: KanaStrokeSpec
-): Pair<Boolean, String> {
-    val expected = spec.strokes.size
-    if (userStrokes.isEmpty()) {
-        return false to "Silakan gambar huruf ${spec.character} terlebih dahulu mengikuti nomor goresan."
-    }
-    if (userStrokes.size != expected) {
-        return false to "Huruf ${spec.character} membutuhkan $expected goresan (Anda menggambar ${userStrokes.size}). Ikuti urutan nomor ① sampai ${expected} lalu coba lagi!"
-    }
-
-    var matchedCount = 0
-    for (i in 0 until expected) {
-        val uPts = userStrokes[i]
-        val gPts = spec.strokes[i].points
-        if (uPts.size < 2 || gPts.size < 2) continue
-
-        val uStart = uPts.first()
-        val uEnd = uPts.last()
-        val gStart = Offset(gPts.first().first, gPts.first().second)
-        val gEnd = Offset(gPts.last().first, gPts.last().second)
-
-        val startDist = hypot((uStart.x - gStart.x).toDouble(), (uStart.y - gStart.y).toDouble())
-        val endDist = hypot((uEnd.x - gEnd.x).toDouble(), (uEnd.y - gEnd.y).toDouble())
-
-        // Generous tolerance suitable for finger drawing on phones
-        if (startDist <= 0.34 && endDist <= 0.38) {
-            matchedCount += 1
-        }
-    }
-
-    val passRatio = matchedCount.toDouble() / expected.coerceAtLeast(1).toDouble()
-    return if (passRatio >= 0.65) {
-        true to "Rapi sekali! Urutan $expected goresan huruf ${spec.character} sudah tepat. Lanjut ke huruf berikutnya!"
-    } else {
-        false to "Arah atau posisi goresan masih sedikit melenceng. Tekan 'Animasi' untuk melihat titik mulai ①→$expected lalu ikuti garis merahnya."
+    drawLine(
+        color = outlineColor.copy(alpha = 0.10f),
+        start = Offset(w, 0f),
+        end = Offset(0f, h),
+        strokeWidth = 1.dp.toPx(),
+        pathEffect = DiagonalDashEffect
+    )
+    // Center crosshairs
+    drawLine(
+        color = outlineColor.copy(alpha = 0.28f),
+        start = Offset(w / 2f, 0f),
+        end = Offset(w / 2f, h),
+        strokeWidth = 1.1.dp.toPx(),
+        pathEffect = GenkouDashEffect
+    )
+    drawLine(
+        color = outlineColor.copy(alpha = 0.28f),
+        start = Offset(0f, h / 2f),
+        end = Offset(w, h / 2f),
+        strokeWidth = 1.1.dp.toPx(),
+        pathEffect = GenkouDashEffect
+    )
+    if (drawOuterRect) {
+        drawRect(
+            color = outlineColor.copy(alpha = 0.72f),
+            style = Stroke(width = 2.dp.toPx())
+        )
     }
 }

@@ -93,6 +93,7 @@ fun ProfileScreen(
     onSelectTrack: (StudyTrack) -> Unit,
     onOpenSuperadmin: () -> Unit,
     onOpenLeaderboard: () -> Unit,
+    onReconcileXp: () -> Unit = {},
     onSignOut: (() -> Unit)?,
     onBack: () -> Unit
 ) {
@@ -110,7 +111,10 @@ fun ProfileScreen(
         profile?.bestQuizScore ?: 0L,
         gameScores.maxOfOrNull { it.score } ?: 0L
     )
-    val completedCount = profile?.completedLessonIds?.size ?: 0
+    val completedCount = profile?.completedLessonIds?.distinct()?.size ?: 0
+    val pureEarnedXp = remember(completedCount, examAttempts, gameScores) {
+        DojoRankSystem.calculatePureEarnedXp(completedCount, examAttempts, gameScores)
+    }
     val passedExams = examAttempts.count { it.passed }
     val masteredCards = studyCards.count { it.mastered }
     val activeTrack = StudyTrack.fromCode(profile?.targetTrack ?: StudyTrack.JFT_BASIC.code)
@@ -368,6 +372,22 @@ fun ProfileScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (totalXp != pureEarnedXp) {
+                            OutlinedButton(
+                                onClick = onReconcileXp,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.1.dp, MaterialTheme.colorScheme.outline),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("profile_reconcile_xp_button")
+                            ) {
+                                Text(
+                                    text = "Sinkronkan XP Sesuai Progres Murni ($pureEarnedXp XP)",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
                     }
 
                     // Current Leaderboard Rank strip

@@ -324,6 +324,7 @@ private fun AuthenticatedDojoShell(
         onDeleteAnnouncement = viewModel::deleteAnnouncement,
         onModerateUser = viewModel::moderateUser,
         onSetUserAdminRole = viewModel::setUserAdminRole,
+        onReconcileXp = viewModel::reconcileMyXp,
         onSignOut = { signOutUser(credentialManager, scope) }
     )
 }
@@ -361,6 +362,7 @@ private fun DojoShellUi(
     onDeleteAnnouncement: (String) -> Unit,
     onModerateUser: (LeaderboardEntry, Boolean, Long) -> Unit,
     onSetUserAdminRole: (LeaderboardEntry, Boolean) -> Unit,
+    onReconcileXp: () -> Unit = {},
     onSignOut: (() -> Unit)?
 ) {
     val context = LocalContext.current
@@ -721,6 +723,7 @@ private fun DojoShellUi(
                                     communityTabIndex = 1
                                     currentTabIdx = DojoDestination.COMMUNITY.ordinal
                                 },
+                                onReconcileXp = onReconcileXp,
                                 onSignOut = onSignOut?.let { signOutAction ->
                                     {
                                         overlayScreenName = OverlayScreen.NONE.name
@@ -788,6 +791,7 @@ private fun DojoShellUi(
 
                                 DojoDestination.EXAM -> ExamScreen(
                                     examAttempts = examAttempts,
+                                    candidateName = profile?.displayName?.takeIf { it.isNotBlank() } ?: userDisplayName,
                                     onSpeakJapanese = onSpeakJapanese,
                                     onStopAudio = onStopAudio,
                                     onSaveExamAttempt = onSaveExamAttempt,

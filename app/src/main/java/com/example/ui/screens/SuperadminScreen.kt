@@ -536,31 +536,31 @@ fun SuperadminScreen(
                                         )
                                     }
 
-                                    SketchDivider()
+                                    if (!isSelf) {
+                                        SketchDivider()
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        FilledTonalButton(
-                                            onClick = { onModerateUser(user, user.muted, 100L) },
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(44.dp)
-                                                .testTag("superadmin_bonus_xp_${user.userId}")
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Bolt,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("+100 XP", style = MaterialTheme.typography.labelMedium)
-                                        }
+                                            FilledTonalButton(
+                                                onClick = { onModerateUser(user, user.muted, 100L) },
+                                                shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(44.dp)
+                                                    .testTag("superadmin_bonus_xp_${user.userId}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Bolt,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("+100 XP", style = MaterialTheme.typography.labelMedium)
+                                            }
 
-                                        if (!isSelf) {
                                             OutlinedButton(
                                                 onClick = { onModerateUser(user, !user.muted, 0L) },
                                                 shape = RoundedCornerShape(10.dp),
